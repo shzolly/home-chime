@@ -6,12 +6,13 @@ import { CLOSEUP_SCENES, pickCloseup, seasonFor } from '../lib/closeups.mjs';
 import { backgroundScheduleSlot, createBackgroundService, scenePrompt, slotPhase } from '../lib/background.mjs';
 
 test('asks for a close-up that leaves dark space for white text', () => {
-  const scene = { subject: 'a scarlet maple leaf', surprise: 'a tiny ladybug' };
+  const scene = { subject: 'a scarlet maple leaf', surprise: 'a tiny fossil' };
   const prompt = scenePrompt(new Date('2026-10-29T16:00:00.000Z'), { weather: { condition: 'Cloudy' } }, scene);
   assert.match(prompt, /macro close-up/);
   assert.match(prompt, /Subject: a scarlet maple leaf\./);
-  assert.match(prompt, /Hidden surprise: a tiny ladybug\./);
+  assert.match(prompt, /Hidden surprise: a tiny fossil\./);
   assert.match(prompt, /left two-thirds, is one smooth, dark/);
+  assert.match(prompt, /never cartoon, illustration, toy-like/);
   assert.match(prompt, /No wide view, landscape, horizon/);
   assert.match(prompt, /Current conditions: Cloudy\./);
   assert.match(prompt, /Date and seasonal setting: Thursday, October 29, 2026 — mid-autumn in Princeton Junction, New Jersey\./);
