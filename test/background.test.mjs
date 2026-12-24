@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import { CLOSEUP_SCENES, pickCloseup, seasonFor } from '../lib/closeups.mjs';
 import { backgroundScheduleSlot, createBackgroundService, scenePrompt, slotPhase } from '../lib/background.mjs';
 
-test('asks for a close-up that leaves dark space for white text', () => {
+test('asks for a drawn close-up that leaves a calm centre for white text', () => {
   const scene = { subject: 'a scarlet maple leaf', surprise: 'a tiny fossil' };
   const prompt = scenePrompt(new Date('2026-10-29T16:00:00.000Z'), { weather: { condition: 'Cloudy' } }, scene);
-  assert.match(prompt, /macro close-up/);
+  assert.match(prompt, /drawn close-up illustration/);
   assert.match(prompt, /Subject: a scarlet maple leaf\./);
   assert.match(prompt, /Hidden surprise: a tiny fossil\./);
-  assert.match(prompt, /left two-thirds, is one smooth, dark/);
-  assert.match(prompt, /never cartoon, illustration, toy-like/);
+  assert.match(prompt, /whole centre of the image is calm and empty/);
+  assert.match(prompt, /slight cartoon charm.*Never a photograph, photorealistic/);
   assert.match(prompt, /No wide view, landscape, horizon/);
   assert.match(prompt, /Current conditions: Cloudy\./);
   assert.match(prompt, /Date and seasonal setting: Thursday, October 29, 2026 — mid-autumn in Princeton Junction, New Jersey\./);
@@ -72,7 +72,7 @@ test('generates once per scheduled background slot', async () => {
     const subjects = prompts.map((prompt) => prompt.match(/Subject: ([^.]+)\./)[1]);
     assert.notEqual(subjects[0], subjects[1]);
     assert.match(prompts[0], /gentle daylight/);
-    assert.match(prompts[1], /evening light/);
+    assert.match(prompts[1], /evening, with a warm glow/);
     assert.equal((await service.status()).generatedAt, '2026-10-27T23:00:00.000Z');
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

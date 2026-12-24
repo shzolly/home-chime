@@ -6,7 +6,7 @@ const at = (time, day = '2026-12-24') => Date.parse(`${day}T${time}:00-05:00`);
 const event = (title, start, end, extra = {}) => ({ title, color: '#4f7cac', time: start, startsAt: new Date(at(start)).toISOString(), endsAt: new Date(at(end)).toISOString(), ...extra });
 const practice = event('Practice', '16:00', '17:00', { leaveAt: new Date(at('15:35')).toISOString(), tip: '36°F by then · Bring gloves' });
 const piano = event('Piano', '18:00', '19:00');
-const question = { question: 'Why is the sky blue?', answer: 'Air scatters blue light most.' };
+const question = { question: 'Why is the sky blue?', answer: 'Air scatters blue light most.', startsAt: new Date(at('10:00')).toISOString() };
 
 test('the display follows home time, not the computer', () => {
   assert.deepEqual(homeClock(at('07:30')), { date: '2026-12-24', minutes: 450 });
@@ -40,9 +40,11 @@ test('events at home are announced ten minutes ahead, even at night', () => {
   assert.equal(lineFor(at('22:00'), { today: [late], question, notice: 'Snow at 11 PM' }), undefined);
 });
 
-test('a free day asks a question and answers it in the evening', () => {
+test('a free day asks a question and answers it an hour later', () => {
   assert.deepEqual(lineFor(at('10:00'), { today: [], question }), { kind: 'quiz', title: question.question });
-  assert.deepEqual(lineFor(at('19:00'), { today: [], question }), { kind: 'quiz', title: question.answer, tip: question.question });
+  assert.equal(lineFor(at('10:59'), { today: [], question }).title, question.question);
+  assert.deepEqual(lineFor(at('11:00'), { today: [], question }), { kind: 'quiz', title: question.answer, tip: question.question });
+  assert.equal(lineFor(at('11:30'), { today: [], question: { ...question, answer: undefined } }).title, question.question);
   assert.equal(lineFor(at('10:00'), { today: [], question, notice: 'Rain at 1 PM · Take an umbrella' }).kind, 'alert');
 });
 

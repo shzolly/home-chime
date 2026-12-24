@@ -7,6 +7,7 @@ const leaveNoticeMinutes = 25;
 const leaveGraceMinutes = 3;
 const startNoticeMinutes = 10;
 const tipHours = 2.5;
+const answerAfterMinutes = 60;
 
 /** Home time, whatever time zone the computer is set to. */
 export function homeClock(instant) {
@@ -59,7 +60,8 @@ export function lineFor(now, data = {}) {
   const running = today.find((event) => Date.parse(event.endsAt) > now);
   if (running) return eventLine(running, 'Now');
   if (!today.length && question) {
-    return phase === 'evening' ? { kind: 'quiz', title: question.answer, tip: question.question } : { kind: 'quiz', title: question.question };
+    const answered = question.answer && now - Date.parse(question.startsAt) >= answerAfterMinutes * 60_000;
+    return answered ? { kind: 'quiz', title: question.answer, tip: question.question } : { kind: 'quiz', title: question.question };
   }
   if (phase === 'evening' && tomorrow.length) return eventLine(tomorrow[0], `Tomorrow ${tomorrow[0].time}`);
   return undefined;

@@ -68,7 +68,7 @@ function update() {
 function builtInPicture() {
   const { minutes } = homeClock(currentTime());
   const visual = preview.get('weather') ?? home.weather?.visual;
-  const name = visual === 'snow' ? 'snow' : ['rain', 'storm'].includes(visual) ? 'glass' : { morning: 'leaf', day: 'crystal', evening: 'bulb', night: 'moon' }[phaseAt(minutes)];
+  const name = visual === 'snow' ? 'pine' : ['rain', 'storm'].includes(visual) ? 'glass' : { morning: 'leaf', day: 'flower', evening: 'lantern', night: 'moon' }[phaseAt(minutes)];
   return `/assets/scenes/${name}.jpg`;
 }
 

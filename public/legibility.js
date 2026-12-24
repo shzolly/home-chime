@@ -2,8 +2,8 @@
 // readable text. The dashboard measures each picture and dims it when needed.
 const maximumBrightness = 0.9;
 const minimumBrightness = 0.2;
-// White text on this luminance has a contrast of about 9:1.
-const targetLuminance = 0.06;
+// White text on this luminance has a contrast of 7.5:1, before the shade behind it.
+const targetLuminance = 0.09;
 
 function luminance(red, green, blue) {
   const [r, g, b] = [red, green, blue].map((value) => {
