@@ -78,16 +78,17 @@ test('the calendar keeps working without weather', async () => {
   const home = await response.json();
   assert.equal(response.status, 200);
   assert.equal(home.weather, null);
-  assert.deepEqual(home.events.map(({ title }) => title), ['Piano', 'Soccer']);
-  assert.deepEqual(home.settings, { calendarWindowHours: 12 }, 'the home address must not be public');
+  assert.deepEqual([...home.today, ...home.tomorrow].map(({ title }) => title), ['Piano', 'Soccer']);
+  assert.ok(home.question.question && home.question.answer, 'the built-in list works without a text model');
+  assert.doesNotMatch(JSON.stringify(home), /Soccer field|address/i, 'places stay on the server');
 });
 
-test('live traffic sets when an event away from home starts to glow', async () => {
+test('live traffic sets when to leave for an event away from home', async () => {
   let soccer;
-  for (let attempt = 0; attempt < 40 && soccer?.reminderMinutes !== 25; attempt += 1) {
+  for (let attempt = 0; attempt < 40 && !soccer?.leaveAt; attempt += 1) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 50));
-    const { events } = await fetch(`${base}/api/home`).then((response) => response.json());
-    soccer = events.find(({ title }) => title === 'Soccer');
+    const { today, tomorrow } = await fetch(`${base}/api/home`).then((response) => response.json());
+    soccer = [...today, ...tomorrow].find(({ title }) => title === 'Soccer');
   }
-  assert.equal(soccer.reminderMinutes, 25, '20 minutes of driving plus the 5 minute buffer');
+  assert.equal(Date.parse(soccer.startsAt) - Date.parse(soccer.leaveAt), 25 * 60_000, '20 minutes of driving plus the 5 minute buffer');
 });

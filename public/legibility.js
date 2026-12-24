@@ -2,7 +2,7 @@
 // readable text. The dashboard measures each picture and dims it when needed.
 const maximumBrightness = 0.9;
 const minimumBrightness = 0.2;
-// Leaves room for the colour wash that is painted above the picture.
+// White text on this luminance has a contrast of about 9:1.
 const targetLuminance = 0.06;
 
 function luminance(red, green, blue) {
@@ -25,7 +25,7 @@ export function brightnessForPixels(pixels) {
   return Number(Math.min(maximumBrightness, Math.max(minimumBrightness, brightness)).toFixed(3));
 }
 
-/** Measure the part of a loaded picture that sits behind text: everything but the right edge. */
+/** Measure the part of a loaded picture that sits behind text: the middle. */
 export function sceneBrightness(image) {
   try {
     const canvas = document.createElement('canvas');
@@ -33,6 +33,6 @@ export function sceneBrightness(image) {
     canvas.height = 32;
     const context = canvas.getContext('2d', { willReadFrequently: true });
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return brightnessForPixels(context.getImageData(0, 0, 36, canvas.height).data);
+    return brightnessForPixels(context.getImageData(9, 3, 30, 26).data);
   } catch { return 0.5; }
 }
