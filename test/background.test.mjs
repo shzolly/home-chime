@@ -55,6 +55,7 @@ test('generates once per scheduled background slot', async () => {
   const service = createBackgroundService({
     dataDirectory: directory,
     apiKey: 'test-key',
+    direct: async ({ now, phase, recent }) => pickCloseup({ now, phase, recent }),
     fetcher: async (url, options) => {
       calls += 1;
       prompts.push(JSON.parse(options.body).prompt);
