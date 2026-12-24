@@ -102,24 +102,31 @@
   opacity: 1;
 }
 
-/* A generated photograph is colour-graded harder than the plain gradient so the
-   dashboard keeps one vivid palette whether or not an image is present. */
+/* app.js measures each generated picture and sets --scene-brightness, so white
+   text stays readable however bright the picture is. */
 [data-theme] .generated-background {
-  filter: saturate(1.35) contrast(1.05) brightness(.9);
+  filter: saturate(1.15) brightness(var(--scene-brightness, .9));
+  transition: opacity 4s ease-in-out;
 }
 
+/* With a picture on screen the wash only ties it to the palette; the subject
+   sits at the right edge and must stay recognisable. */
 body.has-background .wash-day {
   background:
-    radial-gradient(70% 54% at 8% -6%, rgba(255, 170, 60, .44) 0%, rgba(255, 120, 60, .14) 44%, transparent 68%),
-    radial-gradient(60% 50% at 96% -4%, rgba(255, 80, 120, .34) 0%, transparent 60%),
-    linear-gradient(155deg, rgba(20, 90, 220, .42) 0%, rgba(6, 60, 120, .46) 48%, rgba(2, 26, 52, .64) 100%);
+    radial-gradient(70% 54% at 8% -6%, rgba(255, 170, 60, .2) 0%, rgba(255, 120, 60, .07) 44%, transparent 68%),
+    radial-gradient(60% 50% at 96% -4%, rgba(255, 80, 120, .1) 0%, transparent 60%),
+    linear-gradient(155deg, rgba(20, 90, 220, .24) 0%, rgba(6, 60, 120, .26) 48%, rgba(2, 26, 52, .46) 100%);
 }
 
 body.has-background .wash-night {
   background:
-    radial-gradient(64% 54% at 92% -6%, rgba(150, 60, 255, .56) 0%, rgba(120, 30, 200, .28) 44%, transparent 68%),
-    radial-gradient(56% 52% at 4% 100%, rgba(20, 190, 230, .44) 0%, transparent 64%),
-    linear-gradient(152deg, rgba(60, 20, 130, .4) 0%, rgba(8, 4, 30, .52) 55%, rgba(1, 2, 12, .72) 100%);
+    radial-gradient(64% 54% at 92% -6%, rgba(150, 60, 255, .16) 0%, rgba(120, 30, 200, .08) 44%, transparent 68%),
+    radial-gradient(56% 52% at 4% 100%, rgba(20, 190, 230, .2) 0%, transparent 64%),
+    linear-gradient(152deg, rgba(60, 20, 130, .24) 0%, rgba(8, 4, 30, .32) 55%, rgba(1, 2, 12, .5) 100%);
+}
+
+body.has-background .aurora {
+  opacity: .35;
 }
 
 /* Slow luminous fields. They keep the wall display alive without pulling
