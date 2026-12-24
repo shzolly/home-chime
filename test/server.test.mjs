@@ -6,10 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createStore } from '../lib/store.mjs';
 
-// The real server runs with every outbound request failing, as it would during
-// an internet outage on a Pi that has no saved weather yet.
-const offline = 'data:text/javascript,globalThis.fetch=async()=>{throw new Error("offline")}';
+// The real server runs without weather, as it would during an outage on a Pi
+// that has no saved forecast yet. Only the traffic service answers: 20 minutes.
+const offline = `data:text/javascript,${encodeURIComponent(`globalThis.fetch = async (url) => {
+  if (String(url).includes('routes.googleapis.com')) return new Response(JSON.stringify({ routes: [{ duration: '1200s' }] }));
+  throw new Error('offline');
+}`)}`;
 const port = 20_000 + (process.pid % 20_000);
 const base = `http://127.0.0.1:${port}`;
 let dataDirectory;
@@ -18,9 +22,13 @@ let cookie;
 
 before(async () => {
   dataDirectory = await mkdtemp(join(tmpdir(), 'home-chime-server-'));
-  const environment = { ...process.env, PORT: String(port), HOME_CHIME_DATA_DIR: dataDirectory, HOME_CHIME_ADMIN_PASSWORD: 'test-password' };
+  const environment = { ...process.env, PORT: String(port), HOME_CHIME_DATA_DIR: dataDirectory, HOME_CHIME_ADMIN_PASSWORD: 'test-password', GOOGLE_MAPS_API_KEY: 'test-key' };
   delete environment.OPENAI_API_KEY;
-  delete environment.GOOGLE_MAPS_API_KEY;
+
+  const store = await createStore(join(dataDirectory, 'data', 'home-chime.sqlite'));
+  const member = store.addFamily({ name: 'Driver', color: '#4f7cac' });
+  store.addEvent({ familyMemberId: member.id, title: 'Soccer', startsAt: new Date(Date.now() + 60 * 60_000).toISOString(), location: 'Soccer field' });
+
   server = spawn(process.execPath, ['--import', offline, fileURLToPath(new URL('../server.mjs', import.meta.url))], { env: environment, stdio: ['ignore', 'pipe', 'ignore'] });
   await new Promise((resolve, reject) => {
     server.stdout.once('data', resolve);
@@ -60,27 +68,26 @@ test('malformed requests are answered without stopping the server', async () => 
   assert.equal(server.exitCode, null);
 });
 
-test('the calendar and reminders keep working without weather', async () => {
+test('the calendar keeps working without weather', async () => {
   const { member } = await admin('/api/admin/family', { name: 'Tester', color: '#4f7cac' });
   const startsAt = new Date(Date.now() + 3 * 60_000).toISOString();
   const endsAt = new Date(Date.now() + 60 * 60_000).toISOString();
-  const { event } = await admin('/api/admin/events', { title: 'Piano', familyMemberId: member.id, startsAt, endsAt, location: 'Home' });
+  await admin('/api/admin/events', { title: 'Piano', familyMemberId: member.id, startsAt, endsAt, location: 'Home' });
 
   const response = await fetch(`${base}/api/home`);
   const home = await response.json();
   assert.equal(response.status, 200);
   assert.equal(home.weather, null);
-  assert.deepEqual(home.events.map(({ title }) => title), ['Piano']);
+  assert.deepEqual(home.events.map(({ title }) => title), ['Piano', 'Soccer']);
   assert.deepEqual(home.settings, { calendarWindowHours: 12 }, 'the home address must not be public');
+});
 
-  const due = () => fetch(`${base}/api/reminders`).then((reply) => reply.json()).then(({ reminders }) => reminders);
-  const [reminder] = await due();
-  assert.equal(reminder.speech, 'Reminder: Tester, Piano is coming up in 3 minutes.');
-  assert.equal((await due()).length, 1, 'reading a reminder must not use it up');
-
-  const confirm = (body) => fetch(`${base}/api/reminders/delivered`, { method: 'POST', body: JSON.stringify(body) });
-  assert.equal((await confirm({ id: 'nope' })).status, 400);
-  assert.equal((await confirm({ id: event.id + 1, occurrenceStartsAt: startsAt })).status, 404);
-  assert.equal((await confirm({ id: event.id, occurrenceStartsAt: reminder.occurrenceStartsAt })).status, 200);
-  assert.equal((await due()).length, 0, 'a spoken reminder is not repeated');
+test('live traffic sets when an event away from home starts to glow', async () => {
+  let soccer;
+  for (let attempt = 0; attempt < 40 && soccer?.reminderMinutes !== 25; attempt += 1) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 50));
+    const { events } = await fetch(`${base}/api/home`).then((response) => response.json());
+    soccer = events.find(({ title }) => title === 'Soccer');
+  }
+  assert.equal(soccer.reminderMinutes, 25, '20 minutes of driving plus the 5 minute buffer');
 });

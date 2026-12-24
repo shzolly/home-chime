@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { expandRecurringEvents, toDashboardEvents } from './lib/events.mjs';
 import { backgroundScheduleSlot, getDashboardBackground, getDashboardBackgroundStatus } from './lib/background.mjs';
 import { getDriveTime } from './lib/travel.mjs';
-import { reminderSpeech, selectDueReminders } from './lib/reminders.mjs';
 import { createStore } from './lib/store.mjs';
 import { getOccasion } from './lib/occasion.mjs';
 import { themeSchedule } from './lib/theme.mjs';
@@ -180,7 +179,7 @@ async function refreshApproachingTravel(events, settings, now) {
     const checkedAt = Date.parse(event.latestDriveCheckedAt ?? event.initialDriveCheckedAt ?? '');
     if (minutesUntil <= 0 || minutesUntil > refreshWindowMinutes || (Number.isFinite(checkedAt) && now.getTime() - checkedAt < travelRefreshMs)) continue;
     refreshed.add(event.id);
-    // Reminders are polled every 30 seconds, so failed lookups must wait too.
+    // This runs every minute, so failed lookups must wait too.
     if (now.getTime() - (travelAttempts.get(event.id) ?? 0) < travelRefreshMs) continue;
     travelAttempts.set(event.id, now.getTime());
     try {
@@ -195,6 +194,19 @@ async function refreshApproachingTravel(events, settings, now) {
       // The previously saved estimate remains the safe fallback if live traffic is unavailable.
     }
   }
+}
+
+// Live traffic decides when an event away from home starts to glow.
+async function refreshTravel() {
+  const now = new Date();
+  await refreshApproachingTravel(expandRecurringEvents(store.listEvents(), { now }), store.getSettings(), now);
+}
+
+function scheduleTravelRefresh() {
+  setTimeout(async () => {
+    try { await refreshTravel(); } catch (error) { console.error(`Traffic refresh failed: ${error.message ?? error}`); }
+    scheduleTravelRefresh();
+  }, 60_000);
 }
 
 async function refreshDashboardBackground() {
@@ -383,39 +395,6 @@ async function handleRequest(request, response) {
     }
   }
 
-  if (method === 'GET' && requestUrl.pathname === '/api/reminders') {
-    const now = new Date();
-    const settings = store.getSettings();
-    const upcomingEvents = expandRecurringEvents(store.listEvents(), { now });
-    await refreshApproachingTravel(upcomingEvents, settings, now);
-    const dueEvents = selectDueReminders(applyReminderBuffer(upcomingEvents, settings), { now });
-    const reminders = dueEvents
-      .filter((event) => !store.reminderWasDelivered(event.id, event.startsAt))
-      .map((event) => ({
-        id: event.id,
-        occurrenceStartsAt: event.startsAt,
-        person: event.memberName,
-        title: event.title,
-        location: event.location,
-        startsAt: event.startsAt,
-        reminderMinutes: event.reminderMinutes,
-        speech: reminderSpeech(event, { now: new Date() })
-      }));
-    return sendJson(response, 200, { reminders });
-  }
-
-  // The dashboard confirms a reminder once it is actually being spoken, so a
-  // browser that cannot speak does not use it up.
-  if (method === 'POST' && requestUrl.pathname === '/api/reminders/delivered') {
-    let input;
-    try { input = await parseJson(request); } catch { return sendJson(response, 400, { error: 'Reminder details are invalid.' }); }
-    const startsAt = typeof input?.occurrenceStartsAt === 'string' ? Date.parse(input.occurrenceStartsAt) : NaN;
-    if (!Number.isInteger(input?.id) || Number.isNaN(startsAt)) return sendJson(response, 400, { error: 'Reminder details are invalid.' });
-    if (!store.getEvent(input.id)) return sendJson(response, 404, { error: 'Event not found.' });
-    store.markReminderDelivered(input.id, new Date(startsAt).toISOString());
-    return sendJson(response, 200, { delivered: true });
-  }
-
   if (method !== 'GET' && method !== 'HEAD') return sendJson(response, 405, { error: 'Method not allowed.' });
 
   const requestedPath = requestUrl.pathname === '/' ? '/index.html' : requestUrl.pathname === '/admin' ? '/admin.html' : requestUrl.pathname;
@@ -444,4 +423,6 @@ server.listen(port, '0.0.0.0', () => {
   console.log(`Home Chime is running at http://localhost:${port}`);
   void refreshDashboardBackground().catch((error) => console.error(`Initial background refresh failed: ${error.message ?? error}`));
   scheduleBackgroundRefresh();
+  void refreshTravel().catch((error) => console.error(`Initial traffic refresh failed: ${error.message ?? error}`));
+  scheduleTravelRefresh();
 });

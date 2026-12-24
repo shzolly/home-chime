@@ -15,7 +15,6 @@ let backgroundLoading = false;
 let dashboardBuild;
 let themeReloading = false;
 const maximumVisibleEvents = 3;
-const speakingReminders = new Set();
 
 function applyTheme(theme) {
   if (!theme?.phase) return;
@@ -123,47 +122,6 @@ function renderCalendar(events) {
   }).join('');
   calendarMore.hidden = hiddenEvents.length === 0;
   calendarMore.textContent = hiddenEvents.length ? `+${hiddenEvents.length} more · ${hiddenEvents.map((event) => `${event.time} ${event.title}`).join(' · ')}` : '';
-}
-
-// Ask for due reminders and speak them. A reminder is confirmed only when the
-// browser starts talking, so one that was blocked is offered again.
-async function syncReminders() {
-  if (!('speechSynthesis' in window)) return;
-  try {
-    const response = await fetch('/api/reminders', { cache: 'no-store' });
-    if (!response.ok) return;
-    const { reminders } = await response.json();
-    for (const reminder of reminders) {
-      const key = `${reminder.id}:${reminder.occurrenceStartsAt}`;
-      if (speakingReminders.has(key)) continue;
-      speakingReminders.add(key);
-      const utterance = new SpeechSynthesisUtterance(reminder.speech);
-      utterance.lang = 'en-US';
-      let started = false;
-      const release = () => { clearTimeout(timer); if (!started) speakingReminders.delete(key); };
-      // Without an installed voice some browsers never report anything back.
-      const timer = setTimeout(() => {
-        if (started) return;
-        window.speechSynthesis.cancel();
-        release();
-      }, 25_000);
-      utterance.onstart = () => {
-        started = true;
-        clearTimeout(timer);
-        fetch('/api/reminders/delivered', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ id: reminder.id, occurrenceStartsAt: reminder.occurrenceStartsAt })
-        }).catch(() => {});
-      };
-      utterance.onend = release;
-      utterance.onerror = (event) => {
-        console.warn(`Reminder was not spoken: ${event.error}`);
-        release();
-      };
-      window.speechSynthesis.speak(utterance);
-    }
-  } catch { /* The next check retries while the local server restarts. */ }
 }
 
 function setWeatherVisual(visual, wind, isDay) {
@@ -301,9 +259,7 @@ startHomeMotion();
 loadHome().catch((error) => { statusLabel.textContent = error.message; });
 syncBackground();
 syncTheme();
-syncReminders();
 setInterval(() => { updateClock(); updateReminderIndicators(); }, 1_000);
 setInterval(() => loadHome().catch(() => {}), 60_000);
 setInterval(syncBackground, 60_000);
 setInterval(syncTheme, 60_000);
-setInterval(syncReminders, 30_000);

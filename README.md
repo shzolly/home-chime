@@ -1,6 +1,6 @@
 # Home Chime
 
-Home Chime is a local, Raspberry Pi-friendly family calendar display. It uses a large clock, current and next-day Open-Meteo weather, an always-visible consolidated family schedule, and spoken calendar reminders.
+Home Chime is a local, Raspberry Pi-friendly family calendar display. It uses a large clock, current and next-day Open-Meteo weather, an always-visible consolidated family schedule, and glowing calendar reminders.
 
 ## Run locally
 
@@ -20,15 +20,9 @@ Set `HOME_CHIME_ADMIN_PASSWORD` before starting. Then open `http://<pi-address>:
 
 Weather comes directly from [Open-Meteo](https://open-meteo.com/) for Princeton Junction, NJ (ZIP 08550). It refreshes every ten minutes and retains the last successful result during a brief provider outage. No weather API key or MCP service is required.
 
-The dashboard refreshes the schedule every minute. Reminder checks run every 30 seconds. A due reminder makes its calendar card glow and is spoken once with the browser's text-to-speech voice. While the dashboard is open, the same check refreshes live traffic for events away from home, at most every 15 minutes per event as departure approaches.
+The dashboard refreshes the schedule every minute. Reminders are visual only: an event's card glows for ten minutes, starting at the household buffer (5 minutes by default) before an event at home, or the driving time plus that buffer before an event elsewhere.
 
-Chromium on Raspberry Pi OS stays silent unless a speech engine is installed and the page may play sound without a click:
-
-```bash
-sudo apt install speech-dispatcher espeak-ng
-```
-
-Start Chromium with `--enable-speech-dispatcher --autoplay-policy=no-user-gesture-required` in addition to your kiosk flags. A reminder that could not be spoken is retried until its ten-minute alert ends.
+With `GOOGLE_MAPS_API_KEY` set, the server refreshes live traffic for events away from home as departure approaches, at most every 15 minutes per event.
 
 ## Vivid day and night themes
 

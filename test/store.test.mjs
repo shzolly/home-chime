@@ -33,9 +33,6 @@ test('persists family members and settings', async () => {
     const refreshedTravel = store.recordLatestTravel(event.id, { durationMinutes: 25, normalMinutes: 14, leaveMinutesBefore: 30, checkedAt: '2026-10-25T18:00:00.000Z' });
     assert.equal(refreshedTravel.latestDriveMinutes, 25);
     assert.equal(refreshedTravel.reminderMinutes, 30);
-    assert.equal(store.reminderWasDelivered(event.id, event.startsAt), false);
-    assert.equal(store.markReminderDelivered(event.id, event.startsAt), true);
-    assert.equal(store.markReminderDelivered(event.id, event.startsAt), false);
     assert.equal(store.deleteEvent(event.id), true);
   } finally {
     store.close();
