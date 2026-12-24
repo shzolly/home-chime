@@ -229,18 +229,6 @@ body[data-weather="clear"] .cloud { opacity:.25; } body[data-weather="night"] .s
     font-size:clamp(.64rem,.74vw,.82rem);
   }
 
-  .forecast-strip {
-    position:absolute;
-    right:auto;
-    bottom:-.9rem;
-    left:clamp(15rem,23vw,23rem);
-    width:clamp(18rem,26vw,30rem);
-    margin:0;
-    padding:0;
-    border-top:0;
-    gap:clamp(7px,1vw,14px);
-  }
-
   .forecast-day {
     row-gap:.18rem;
   }
@@ -304,8 +292,18 @@ body[data-weather="clear"] .cloud { opacity:.25; } body[data-weather="night"] .s
   color:var(--text-muted);
   font-size:.67rem;
   line-height:1.3;
-  white-space:nowrap;
 }
+
+/* Values wrap as whole units, so they never run into the next day's column. */
+.forecast-detail,.forecast-extra { display:flex; flex-wrap:wrap; column-gap:.6em; }
+.forecast-detail > span,.forecast-extra > span { white-space:nowrap; }
+.forecast-extra { flex-direction:column; }
+.forecast-day { align-content:start; }
+.weather-copy .forecast-day .forecast-detail,.weather-copy .forecast-day .forecast-extra { font-size:clamp(.86rem,1vw,1.1rem); }
+.weather-copy .forecast-day .forecast-detail span:nth-child(n),.weather-copy .forecast-day .forecast-extra > span:nth-child(n) { font-size:inherit; }
+
+.calendar-more { margin:.9rem 0 0; padding-top:.9rem; border-top:1px solid var(--divider); color:var(--text-soft); font-size:clamp(.86rem,1vw,1.1rem); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.calendar-more[hidden] { display:none; }
 
 @media (min-width:901px) {
   .weather-summary .weather-metrics {
@@ -410,18 +408,17 @@ body[data-windy="true"] .scene-wind { opacity:.52; animation:scene-wind-drift 6s
   .weather-current .weather-metrics { margin:.24rem 0 0; font-size:clamp(.68rem,.78vw,.87rem); }
 
   .weather-copy .forecast-strip {
-    position:static;
-    width:auto;
+    width:clamp(20rem,30vw,38rem);
     margin:clamp(.45rem,.8vw,.75rem) 0 0;
     padding:clamp(.58rem,.9vw,.8rem) 0 0;
     border-top:1px solid var(--divider);
     border-left:0;
     align-self:start;
-    gap:clamp(1rem,2.3vw,2.8rem);
+    gap:clamp(.6rem,1.1vw,1.4rem);
   }
 
   .weather-copy .forecast-day { row-gap:.32rem; }
-  .weather-copy .forecast-day + .forecast-day { padding-left:clamp(.85rem,1.5vw,1.8rem); }
+  .weather-copy .forecast-day + .forecast-day { padding-left:clamp(.6rem,1.1vw,1.4rem); }
   .weather-copy .forecast-label { font-size:clamp(.78rem,.91vw,1.01rem); }
   .weather-copy .forecast-day strong { font-size:clamp(1.02rem,1.18vw,1.3rem); }
   .weather-copy .forecast-day span:last-child { font-size:clamp(.86rem,1vw,1.1rem); }

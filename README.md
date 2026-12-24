@@ -1,6 +1,6 @@
 # Home Chime
 
-Home Chime is a local, Raspberry Pi-friendly family calendar display. It uses a large clock, current and next-day Open-Meteo weather, an always-visible consolidated family schedule, and spoken calendar reminders.
+Home Chime is a local, Raspberry Pi-friendly family calendar display. It uses a large clock, current and next-day Open-Meteo weather, an always-visible consolidated family schedule, and glowing calendar reminders.
 
 ## Run locally
 
@@ -20,7 +20,9 @@ Set `HOME_CHIME_ADMIN_PASSWORD` before starting. Then open `http://<pi-address>:
 
 Weather comes directly from [Open-Meteo](https://open-meteo.com/) for Princeton Junction, NJ (ZIP 08550). It refreshes every ten minutes and retains the last successful result during a brief provider outage. No weather API key or MCP service is required.
 
-The dashboard refreshes the schedule every minute. Reminder checks run every 30 seconds and use the browser's text-to-speech voice as a development placeholder.
+The dashboard refreshes the schedule every minute. Reminders are visual only: an event's card glows for ten minutes, starting at the household buffer (5 minutes by default) before an event at home, or the driving time plus that buffer before an event elsewhere.
+
+With `GOOGLE_MAPS_API_KEY` set, the server refreshes live traffic for events away from home as departure approaches, at most every 15 minutes per event.
 
 ## Vivid day and night themes
 
@@ -83,7 +85,9 @@ Open `http://localhost:4173` on the Pi. To manage Home Chime from another device
 
 Stop a manual run with `Ctrl+C`.
 
-### Run automatically as a service
+### Run as a service
+
+The service keeps Home Chime running in the background once you start it. It does not start with the Pi unless you turn that on.
 
 Create the service definition:
 
@@ -112,15 +116,17 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
-Save with `Ctrl+O`, press `Enter`, then exit with `Ctrl+X`. Enable the service and start it immediately:
+Save with `Ctrl+O`, press `Enter`, then exit with `Ctrl+X`. Then start the service:
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable --now home-chime
+sudo systemctl start home-chime
 sudo systemctl status home-chime
 ```
 
-`active (running)` confirms it is working. Home Chime will now start automatically whenever the Pi starts.
+`active (running)` confirms it is working. After the Pi restarts, run `sudo systemctl start home-chime` again when you want the dashboard.
+
+To start it with the Pi instead, run `sudo systemctl enable home-chime`. To turn that off again, run `sudo systemctl disable home-chime`; a dashboard that is already running keeps running.
 
 Useful service commands:
 
@@ -142,7 +148,7 @@ sudo systemctl restart home-chime
 
 ### Update automatically from GitHub
 
-Instead of pulling by hand, install the bundled systemd timer. It checks GitHub every 15 minutes, fast-forwards the checkout when there are new commits, and restarts the service. The wall display reloads itself within a minute because the build fingerprint changed.
+Instead of pulling by hand, install the bundled systemd timer. It checks GitHub every 15 minutes, fast-forwards the checkout when there are new commits, and restarts the service if it is running. It never starts a stopped dashboard. The wall display reloads itself within a minute because the build fingerprint changed.
 
 ```bash
 cd ~/home-chime
@@ -152,6 +158,8 @@ sudo systemctl enable --now home-chime-update.timer
 systemctl list-timers home-chime-update.timer
 ```
 
-If your Pi user or checkout differ from the defaults, edit `HOME_CHIME_APP_DIR`, `HOME_CHIME_APP_USER`, and `HOME_CHIME_SERVICE` in `/etc/systemd/system/home-chime-update.service`. The updater refuses to run when tracked files have local edits, so hand tuning on the Pi is never overwritten. Follow its output with `journalctl -u home-chime-update.service`.
+If your Pi user or checkout differ from the defaults, edit `HOME_CHIME_APP_DIR`, `HOME_CHIME_APP_USER`, and `HOME_CHIME_SERVICE` in `/etc/systemd/system/home-chime-update.service`. The updater refuses to run when tracked files have local edits, so hand tuning on the Pi is never overwritten. Git runs as `HOME_CHIME_APP_USER`, so the checkout stays owned by that user.
 
-For the dedicated monitor, configure Chromium kiosk mode to open `http://localhost:4173` after desktop auto-login.
+Versions of `scripts/update.sh` that ran Git as root stopped with `detected dubious ownership` and could not update themselves. If that is in your log, run the manual update above once. Follow the updater's output with `journalctl -u home-chime-update.service`.
+
+For the dedicated monitor, start the service and then open `http://localhost:4173` in Chromium kiosk mode.

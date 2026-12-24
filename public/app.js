@@ -1,6 +1,7 @@
 const timeElement = document.querySelector('#time');
 const calendarList = document.querySelector('#calendar-list');
 const calendarPanel = document.querySelector('.calendar-panel');
+const calendarMore = document.querySelector('#calendar-more');
 const statusLabel = document.querySelector('#status-label');
 const background = document.querySelector('#generated-background');
 const nextBackground = document.querySelector('#generated-background-next');
@@ -13,6 +14,7 @@ let backgroundFadeTimer;
 let backgroundLoading = false;
 let dashboardBuild;
 let themeReloading = false;
+const maximumVisibleEvents = 3;
 
 function applyTheme(theme) {
   if (!theme?.phase) return;
@@ -108,14 +110,18 @@ function renderCalendar(events) {
   if (!events.length) {
     return;
   }
+  const visibleEvents = events.slice(0, maximumVisibleEvents);
+  const hiddenEvents = events.slice(maximumVisibleEvents);
   document.querySelector('#calendar-count').textContent = `${events.length} EVENT${events.length === 1 ? '' : 'S'}`;
   let previousDay;
-  calendarList.innerHTML = events.map((event) => {
+  calendarList.innerHTML = visibleEvents.map((event) => {
     const day = eventDay(event.startsAt);
     const label = day === previousDay ? '' : `<li class="calendar-day">${day}</li>`;
     previousDay = day;
     return `${label}<li class="calendar-event${isReminderDue(event) ? ' is-reminder-due' : ''}" data-starts-at="${escapeHtml(event.startsAt)}" data-reminder-minutes="${escapeHtml(event.reminderMinutes)}"><span class="member-dot" style="--member-color:${escapeHtml(event.color)}"></span><div class="event-copy"><span class="event-time">${escapeHtml(event.time)}</span><strong>${escapeHtml(event.title)}</strong><span>${escapeHtml(event.person)} · ${escapeHtml(event.location)} · ${escapeHtml(event.relative)}</span></div></li>`;
   }).join('');
+  calendarMore.hidden = hiddenEvents.length === 0;
+  calendarMore.textContent = hiddenEvents.length ? `+${hiddenEvents.length} more · ${hiddenEvents.map((event) => `${event.time} ${event.title}`).join(' · ')}` : '';
 }
 
 function setWeatherVisual(visual, wind, isDay) {
@@ -195,42 +201,50 @@ async function syncBackground() {
   } catch { /* The existing scene remains visible if the local server is restarting. */ }
 }
 
-async function loadHome() {
-  const response = await fetch('/api/home');
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? 'Weather is unavailable.');
-  applyTheme(data.theme);
-  document.querySelector('#weather-location').textContent = data.weather.location.toUpperCase();
-  document.querySelector('#temperature').textContent = data.weather.temperature;
+function renderWeather(weather) {
+  document.querySelector('#weather-location').textContent = weather.location.toUpperCase();
+  document.querySelector('#temperature').textContent = weather.temperature;
   const condition = document.querySelector('#condition');
-  const isOvercast = data.weather.condition?.trim().toLowerCase() === 'overcast';
+  const isOvercast = weather.condition?.trim().toLowerCase() === 'overcast';
   condition.hidden = isOvercast;
-  condition.textContent = isOvercast ? '' : data.weather.condition;
-  document.querySelector('#weather-detail').textContent = `High ${data.weather.high}° · Low ${data.weather.low}° · Updated ${data.weather.updated}${data.weather.stale ? ' · Saved update' : ''}`;
+  condition.textContent = isOvercast ? '' : weather.condition;
+  document.querySelector('#weather-detail').textContent = `High ${weather.high}° · Low ${weather.low}° · Updated ${weather.updated}${weather.stale ? ' · Saved update' : ''}`;
   const weatherMetrics = [
-    Number.isFinite(Number(data.weather.apparentTemperature)) ? `Feels like ${data.weather.apparentTemperature}°` : undefined,
-    Number.isFinite(Number(data.weather.wind)) ? `Wind ${data.weather.wind} mph` : undefined,
-    Number.isFinite(Number(data.weather.humidity)) ? `Humidity ${data.weather.humidity}%` : undefined
+    Number.isFinite(Number(weather.apparentTemperature)) ? `Feels like ${weather.apparentTemperature}°` : undefined,
+    Number.isFinite(Number(weather.wind)) ? `Wind ${weather.wind} mph` : undefined,
+    Number.isFinite(Number(weather.humidity)) ? `Humidity ${weather.humidity}%` : undefined
   ].filter(Boolean);
   document.querySelector('#weather-metrics').textContent = weatherMetrics.join(' · ');
   const forecastSlots = ['today', 'tomorrow', 'after'];
   forecastSlots.forEach((slot, index) => {
-    const forecast = data.weather.forecast?.[index];
+    const forecast = weather.forecast?.[index];
     document.querySelector(`#forecast-${slot}-label`).textContent = index === 0 ? 'TODAY' : (forecast?.weekday?.toUpperCase() ?? 'FORECAST');
     document.querySelector(`#forecast-${slot}-condition`).textContent = forecast?.condition ?? 'Forecast unavailable';
     const precipitation = precipitationDisplay(forecast);
-    document.querySelector(`#forecast-${slot}-detail`).innerHTML = forecast ? `${forecast.high}° / ${forecast.low}°${precipitation ? ` · ${precipitation}` : ''}` : '';
+    document.querySelector(`#forecast-${slot}-detail`).innerHTML = forecast ? `<span>${forecast.high}° / ${forecast.low}°</span>${precipitation}` : '';
     const dailyExtras = [
       Number.isFinite(Number(forecast?.wind)) ? `Wind ${forecast.wind} mph` : undefined,
       Number.isFinite(Number(forecast?.uvIndex)) ? `UV ${forecast.uvIndex}` : undefined
     ].filter(Boolean);
-    document.querySelector(`#forecast-${slot}-extra`).textContent = dailyExtras.join(' · ');
+    document.querySelector(`#forecast-${slot}-extra`).innerHTML = dailyExtras.map((extra) => `<span>${escapeHtml(extra)}</span>`).join('');
   });
-  setWeatherVisual(data.weather.visual, data.weather.wind, data.weather.isDay);
+  setWeatherVisual(weather.visual, weather.wind, weather.isDay);
+}
+
+async function loadHome() {
+  const response = await fetch('/api/home');
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error ?? 'The dashboard is unavailable.');
+  applyTheme(data.theme);
+  if (data.weather) renderWeather(data.weather);
+  else if (document.querySelector('#temperature').textContent === '--') {
+    document.querySelector('#condition').textContent = 'Weather unavailable';
+    document.querySelectorAll('.forecast-day strong').forEach((element) => { element.textContent = 'Unavailable'; });
+  }
   const calendarWindowHours = data.settings.calendarWindowHours ?? 12;
   document.querySelector('#calendar-window-title').textContent = `Next ${calendarWindowHours} Hours`;
   const upcomingEvents = upcomingWithinHours(data.events, calendarWindowHours);
-  renderCalendar(upcomingEvents.slice(0, 3));
+  renderCalendar(upcomingEvents);
   statusLabel.textContent = upcomingEvents.length ? `Next ${calendarWindowHours} hours` : `No events in the next ${calendarWindowHours} hours`;
 }
 

@@ -17,15 +17,31 @@ fi
 
 cd "$APP_DIR"
 
+# The timer runs as root but the checkout belongs to the normal Pi user. Git
+# refuses to work in another user's repository, so step down to that user.
+as_app_user() {
+  if [ "$(id -u)" = "0" ]; then
+    runuser -u "$APP_USER" -- env HOME="$(getent passwd "$APP_USER" | cut -d: -f6)" "$@"
+  else
+    "$@"
+  fi
+}
+
+# Hand back anything an earlier root-owned run left behind.
+if [ "$(id -u)" = "0" ]; then
+  chown -R "$APP_USER":"$(id -gn "$APP_USER")" "$APP_DIR"
+fi
+
 # Never fight with hand edits on the Pi; a dirty checkout is left untouched.
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+changes="$(as_app_user git status --porcelain --untracked-files=no)"
+if [ -n "$changes" ]; then
   echo "Skipping update: $APP_DIR has tracked local changes." >&2
   exit 0
 fi
 
-before="$(git rev-parse HEAD)"
-git pull --ff-only --quiet
-after="$(git rev-parse HEAD)"
+before="$(as_app_user git rev-parse HEAD)"
+as_app_user git pull --ff-only --quiet
+after="$(as_app_user git rev-parse HEAD)"
 
 if [ "$before" = "$after" ]; then
   echo "Already up to date at ${after:0:8}."
@@ -34,12 +50,9 @@ fi
 
 # Home Chime has no runtime dependencies today; this keeps a future dependency
 # from being forgotten. It never rewrites package-lock.json in the checkout.
-npm install --omit=dev --no-package-lock --no-audit --no-fund >/dev/null 2>&1 || true
+as_app_user npm install --omit=dev --no-package-lock --no-audit --no-fund >/dev/null 2>&1 || true
 
-# The timer runs as root, so give the checkout back to the normal Pi user.
-if [ "$(id -u)" = "0" ]; then
-  chown -R "$APP_USER":"$APP_USER" "$APP_DIR" 2>/dev/null || true
-fi
-
-systemctl restart "$SERVICE"
-echo "Updated ${before:0:8} -> ${after:0:8} and restarted $SERVICE."
+# Restart only a dashboard that is already running. A plain restart would also
+# start one that was deliberately left stopped.
+systemctl try-restart "$SERVICE"
+echo "Updated ${before:0:8} -> ${after:0:8}; $SERVICE is $(systemctl is-active "$SERVICE" || true)."
