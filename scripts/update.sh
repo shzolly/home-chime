@@ -52,5 +52,7 @@ fi
 # from being forgotten. It never rewrites package-lock.json in the checkout.
 as_app_user npm install --omit=dev --no-package-lock --no-audit --no-fund >/dev/null 2>&1 || true
 
-systemctl restart "$SERVICE"
-echo "Updated ${before:0:8} -> ${after:0:8} and restarted $SERVICE."
+# Restart only a dashboard that is already running. A plain restart would also
+# start one that was deliberately left stopped.
+systemctl try-restart "$SERVICE"
+echo "Updated ${before:0:8} -> ${after:0:8}; $SERVICE is $(systemctl is-active "$SERVICE" || true)."
