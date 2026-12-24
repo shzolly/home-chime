@@ -1,6 +1,6 @@
 # Home Chime
 
-Home Chime is a local, Raspberry Pi-friendly family calendar display. It shows a large clock, the date, and one line: the next event, a reminder to leave, or a question of the day. A drawn close-up, live weather effects, and small surprises keep it interesting. It makes no sound.
+Home Chime is a local, Raspberry Pi-friendly family calendar display. It shows a large clock, the date, and one line: the next event, a reminder to leave, or a question, joke, or thought. A drawn close-up, live weather effects, and small surprises keep it interesting. It makes no sound.
 
 ## Run locally
 
@@ -36,7 +36,7 @@ Events away from home also get a short weather tip, such as "36°F by then · Br
 - A line along the bottom runs from sunrise to sunset, with a light for each event.
 - Snow settles on the clock digits, rain splashes off them, and storms bring a soft flash.
 - Every hour a constellation crosses the sky. A car waits at the bottom before it is time to leave and drives off when it is.
-- On a day without events, a question appears during the day and its answer in the evening. `OPENAI_MODEL` writes one question a day; without an API key a built-in list is used.
+- On a day without events, a new line appears every two hours from 6 AM to 8 PM: a joke, riddle, saying, puzzle, fact, or something to talk about. If it has an answer, that follows an hour later. `OPENAI_MODEL` writes them; without an API key a built-in list is used.
 
 Add a time or weather to the address to preview it, for example `http://localhost:4173/?at=17:30&weather=snow`. `weather` can be `snow`, `rain`, `storm`, `sun`, or `cloud`.
 

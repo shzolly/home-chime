@@ -3,7 +3,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createDailyQuestion } from './lib/daily.mjs';
+import { createAsker } from './lib/asker.mjs';
 import { planDays } from './lib/day.mjs';
 import { expandRecurringEvents } from './lib/events.mjs';
 import { backgroundScheduleSlot, getDashboardBackground, getDashboardBackgroundStatus } from './lib/background.mjs';
@@ -24,7 +24,7 @@ const travelAttempts = new Map();
 const travelRefreshMs = 15 * 60_000;
 const store = await createStore();
 const buildId = await computeBuildId(root);
-const dailyQuestion = createDailyQuestion();
+const asker = createAsker();
 
 const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
@@ -195,8 +195,8 @@ function scheduleTravelRefresh() {
   }, 60_000);
 }
 
-function refreshDailyQuestion() {
-  return dailyQuestion.refresh().catch((error) => console.error(`Daily question was not saved: ${error.message ?? error}`));
+function refreshQuestion() {
+  return asker.refresh().catch((error) => console.error(`The question was not saved: ${error.message ?? error}`));
 }
 
 async function refreshDashboardBackground() {
@@ -213,7 +213,7 @@ async function refreshDashboardBackground() {
 function scheduleBackgroundRefresh() {
   const millisecondsUntilNextMinute = 60_000 - (Date.now() % 60_000) + 25;
   setTimeout(async () => {
-    void refreshDailyQuestion();
+    void refreshQuestion();
     try { await refreshDashboardBackground(); } catch (error) { console.error(`Background refresh failed: ${error.message ?? error}`); }
     scheduleBackgroundRefresh();
   }, millisecondsUntilNextMinute);
@@ -365,7 +365,7 @@ async function handleRequest(request, response) {
         ...days,
         sunrise: sunrise.at,
         sunset: sunset.at,
-        question: dailyQuestion.current(now),
+        question: asker.current(now),
         now: now.toISOString()
       });
     } catch {
@@ -422,7 +422,7 @@ const server = createServer((request, response) => {
 server.listen(port, '0.0.0.0', () => {
   console.log(`Home Chime is running at http://localhost:${port}`);
   void refreshDashboardBackground().catch((error) => console.error(`Initial background refresh failed: ${error.message ?? error}`));
-  void refreshDailyQuestion();
+  void refreshQuestion();
   scheduleBackgroundRefresh();
   void refreshTravel().catch((error) => console.error(`Initial traffic refresh failed: ${error.message ?? error}`));
   scheduleTravelRefresh();
