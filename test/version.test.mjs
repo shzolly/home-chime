@@ -13,7 +13,7 @@ test('build id is stable until a dashboard source file changes', async () => {
     await writeFile(join(root, 'server.mjs'), 'console.log("first");');
     await writeFile(join(root, 'package.json'), '{"name":"home-chime"}');
     await writeFile(join(root, 'lib', 'theme.mjs'), 'export const phase = "night";');
-    await writeFile(join(root, 'public', 'styles.css'), ':root { color: #fff; }');
+    await writeFile(join(root, 'public', 'display.css'), ':root { color: #fff; }');
 
     const first = await computeBuildId(root);
     const second = await computeBuildId(root);

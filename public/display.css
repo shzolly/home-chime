@@ -1,0 +1,117 @@
+/* The wall display: one picture, a large clock, the date and one line. */
+@font-face {
+  font-family: Outfit;
+  src: url("/assets/fonts/outfit.woff2") format("woff2");
+  font-weight: 100 900;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #050c1c;
+  color: #fff;
+  font-family: Outfit, system-ui, sans-serif;
+  cursor: none;
+}
+
+main { position: fixed; inset: 0; }
+main > * { position: absolute; inset: 0; }
+
+/* app.js measures each picture and sets --scene-brightness, so white text
+   stays readable however bright the picture is. */
+.picture {
+  background-position: center;
+  background-size: cover;
+  opacity: 0;
+  filter: brightness(var(--scene-brightness, .9));
+  transition: opacity 4s ease-in-out;
+}
+
+.picture.is-visible { opacity: 1; }
+
+.shade { background: radial-gradient(46% 34% at 50% 58%, rgb(0 0 0 / .5), transparent); }
+.shade::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #020308;
+  opacity: 0;
+  transition: opacity 20s linear;
+}
+
+/* Late at night only a dim clock remains. */
+[data-phase="night"] .shade::after { opacity: .85; }
+
+canvas { width: 100%; height: 100%; }
+
+.words {
+  inset: 57vh 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  line-height: 1.2;
+}
+
+p { margin: 0; }
+
+#date {
+  font-size: min(7.4vh, 5.2vw);
+  font-weight: 500;
+  text-shadow: 0 .06em .25em rgb(0 0 0 / .65);
+  transition: opacity 2s;
+}
+
+[data-phase="night"] #date { opacity: 0; }
+
+#line {
+  display: flex;
+  align-items: baseline;
+  gap: .45em;
+  max-width: 76vw;
+  margin-top: 1.6vh;
+  padding: .18em .7em;
+  border-radius: .5em;
+  background: rgb(10 16 48 / .65);
+  font-size: min(6vh, 4.3vw);
+  font-weight: 600;
+}
+
+#line:empty { display: none; }
+#line.is-new { animation: arrive .5s ease-out; }
+#line .time { color: #ffdc94; white-space: nowrap; }
+#line .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#line .more { color: #d5dcf2; font-size: .78em; font-weight: 500; white-space: nowrap; }
+#line .member {
+  flex: none;
+  align-self: center;
+  width: .42em;
+  height: .42em;
+  border-radius: 50%;
+  background: var(--member-color);
+}
+
+#line.alert { background: #fff; color: #15181c; }
+#line.quiz { max-width: 82vw; font-size: min(4.7vh, 3.4vw); font-weight: 500; }
+#line.quiz .title { white-space: normal; text-wrap: balance; }
+#line.quiz + #tip { max-width: 82vw; font-size: min(3.6vh, 2.6vw); }
+
+#tip {
+  max-width: 64vw;
+  margin-top: 1vh;
+  font-size: min(4.7vh, 3.4vw);
+  font-weight: 500;
+  text-shadow: 0 .06em .25em rgb(0 0 0 / .8);
+  text-wrap: balance;
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(40%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picture, .shade::after, #date { transition: none; }
+  #line.is-new { animation: none; }
+}

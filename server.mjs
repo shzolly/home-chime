@@ -3,11 +3,14 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expandRecurringEvents, toDashboardEvents } from './lib/events.mjs';
+import { createDailyQuestion } from './lib/daily.mjs';
+import { planDays } from './lib/day.mjs';
+import { expandRecurringEvents } from './lib/events.mjs';
 import { backgroundScheduleSlot, getDashboardBackground, getDashboardBackgroundStatus } from './lib/background.mjs';
 import { getDriveTime } from './lib/travel.mjs';
 import { createStore } from './lib/store.mjs';
 import { getOccasion } from './lib/occasion.mjs';
+import { precipitationNotice } from './lib/tips.mjs';
 import { themeSchedule } from './lib/theme.mjs';
 import { computeBuildId } from './lib/version.mjs';
 import { getWeather } from './lib/weather.mjs';
@@ -16,16 +19,18 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const port = Number(process.env.PORT ?? 4173);
 const publicDirectory = join(root, 'public');
 const adminPassword = process.env.HOME_CHIME_ADMIN_PASSWORD;
-const forcedThemePhase = ['day', 'night'].includes(process.env.HOME_CHIME_THEME_PHASE) ? process.env.HOME_CHIME_THEME_PHASE : undefined;
 const sessions = new Map();
 const travelAttempts = new Map();
 const travelRefreshMs = 15 * 60_000;
 const store = await createStore();
 const buildId = await computeBuildId(root);
-const calendarWindowOptions = new Set([4, 8, 12, 24]);
+const dailyQuestion = createDailyQuestion();
 
 const mimeTypes = {
   '.css': 'text/css; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
@@ -35,13 +40,6 @@ const mimeTypes = {
 function sendJson(response, status, body, headers = {}) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
   response.end(JSON.stringify(body));
-}
-
-// HOME_CHIME_THEME_PHASE=day|night pins a palette so the theme can be previewed
-// without waiting for sunrise or sunset. It never changes the stored schedule.
-function themeFor(now, weather) {
-  const theme = themeSchedule(now, weather);
-  return forcedThemePhase ? { ...theme, phase: forcedThemePhase, forced: true } : theme;
 }
 
 // Every endpoint shares the refresh interval chosen in Admin.
@@ -108,10 +106,6 @@ function validateSettings(input) {
     if (!Number.isInteger(input.weatherRefreshMinutes) || input.weatherRefreshMinutes < 5 || input.weatherRefreshMinutes > 120) throw new Error('Weather refresh must be between 5 and 120 minutes.');
     output.weatherRefreshMinutes = input.weatherRefreshMinutes;
   }
-  if ('calendarWindowHours' in input) {
-    if (!calendarWindowOptions.has(input.calendarWindowHours)) throw new Error('Calendar window must be 4, 8, 12, or 24 hours.');
-    output.calendarWindowHours = input.calendarWindowHours;
-  }
   if ('temperatureUnit' in input) {
     if (!['fahrenheit', 'celsius'].includes(input.temperatureUnit)) throw new Error('Temperature unit is invalid.');
     output.temperatureUnit = input.temperatureUnit;
@@ -146,14 +140,6 @@ function validateEvent(input, settings) {
 
 function isAwayFromHome(event) {
   return event.location.trim().toLowerCase() !== 'home';
-}
-
-function applyReminderBuffer(events, settings) {
-  return events.map((event) => {
-    if (!isAwayFromHome(event)) return { ...event, reminderMinutes: settings.travelBufferMinutes };
-    const driveMinutes = event.latestDriveMinutes ?? event.initialDriveMinutes;
-    return { ...event, reminderMinutes: Number.isFinite(driveMinutes) ? driveMinutes + settings.travelBufferMinutes : settings.travelBufferMinutes };
-  });
 }
 
 async function addInitialTravelEstimate(event, settings) {
@@ -196,7 +182,7 @@ async function refreshApproachingTravel(events, settings, now) {
   }
 }
 
-// Live traffic decides when an event away from home starts to glow.
+// Live traffic decides when the dashboard says it is time to leave.
 async function refreshTravel() {
   const now = new Date();
   await refreshApproachingTravel(expandRecurringEvents(store.listEvents(), { now }), store.getSettings(), now);
@@ -207,6 +193,10 @@ function scheduleTravelRefresh() {
     try { await refreshTravel(); } catch (error) { console.error(`Traffic refresh failed: ${error.message ?? error}`); }
     scheduleTravelRefresh();
   }, 60_000);
+}
+
+function refreshDailyQuestion() {
+  return dailyQuestion.refresh().catch((error) => console.error(`Daily question was not saved: ${error.message ?? error}`));
 }
 
 async function refreshDashboardBackground() {
@@ -223,6 +213,7 @@ async function refreshDashboardBackground() {
 function scheduleBackgroundRefresh() {
   const millisecondsUntilNextMinute = 60_000 - (Date.now() % 60_000) + 25;
   setTimeout(async () => {
+    void refreshDailyQuestion();
     try { await refreshDashboardBackground(); } catch (error) { console.error(`Background refresh failed: ${error.message ?? error}`); }
     scheduleBackgroundRefresh();
   }, millisecondsUntilNextMinute);
@@ -357,7 +348,7 @@ async function handleRequest(request, response) {
     const now = new Date();
     let weather;
     try { weather = await currentWeather(); } catch { /* The clock fallback keeps the palette switching twice a day. */ }
-    return sendJson(response, 200, { theme: themeFor(now, weather), build: buildId, now: now.toISOString() });
+    return sendJson(response, 200, { theme: themeSchedule(now, weather), build: buildId, now: now.toISOString() });
   }
 
   if (method === 'GET' && requestUrl.pathname === '/api/home') {
@@ -366,8 +357,17 @@ async function handleRequest(request, response) {
       const now = new Date();
       let weather = null;
       try { weather = await currentWeather(); } catch { /* The family calendar must stay up without weather. */ }
-      const events = toDashboardEvents(applyReminderBuffer(expandRecurringEvents(store.listEvents(), { now }), settings).slice(0, 16), { now });
-      return sendJson(response, 200, { weather, events, settings: { calendarWindowHours: settings.calendarWindowHours }, now: now.toISOString(), theme: themeFor(now, weather), build: buildId });
+      const days = planDays(store.listEvents(), { now, bufferMinutes: settings.travelBufferMinutes, hourly: weather?.hourly });
+      const { sunrise, sunset } = themeSchedule(now, weather ?? {});
+      return sendJson(response, 200, {
+        weather: weather && { temperature: weather.temperature, condition: weather.condition, visual: weather.visual },
+        notice: precipitationNotice(weather, now),
+        ...days,
+        sunrise: sunrise.at,
+        sunset: sunset.at,
+        question: dailyQuestion.current(now),
+        now: now.toISOString()
+      });
     } catch {
       return sendJson(response, 503, { error: 'The dashboard is temporarily unavailable.' });
     }
@@ -422,6 +422,7 @@ const server = createServer((request, response) => {
 server.listen(port, '0.0.0.0', () => {
   console.log(`Home Chime is running at http://localhost:${port}`);
   void refreshDashboardBackground().catch((error) => console.error(`Initial background refresh failed: ${error.message ?? error}`));
+  void refreshDailyQuestion();
   scheduleBackgroundRefresh();
   void refreshTravel().catch((error) => console.error(`Initial traffic refresh failed: ${error.message ?? error}`));
   scheduleTravelRefresh();

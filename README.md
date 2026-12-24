@@ -1,6 +1,6 @@
 # Home Chime
 
-Home Chime is a local, Raspberry Pi-friendly family calendar display. It uses a large clock, current and next-day Open-Meteo weather, an always-visible consolidated family schedule, and glowing calendar reminders.
+Home Chime is a local, Raspberry Pi-friendly family calendar display. It shows a large clock, the date, and one line: the next event, a reminder to leave, or a question of the day. A close-up photo, live weather effects, and small surprises keep it interesting. It makes no sound.
 
 ## Run locally
 
@@ -20,27 +20,31 @@ Set `HOME_CHIME_ADMIN_PASSWORD` before starting. Then open `http://<pi-address>:
 
 Weather comes directly from [Open-Meteo](https://open-meteo.com/) for Princeton Junction, NJ (ZIP 08550). It refreshes every ten minutes and retains the last successful result during a brief provider outage. No weather API key or MCP service is required.
 
-The dashboard refreshes the schedule every minute. Reminders are visual only: an event's card glows for ten minutes, starting at the household buffer (5 minutes by default) before an event at home, or the driving time plus that buffer before an event elsewhere.
+The dashboard refreshes the schedule every minute. For an event away from home, a "Leave in 25 min" line appears 25 minutes before it is time to go: the driving time plus the household buffer (5 minutes by default) before the start. Other events are announced ten minutes ahead. With `GOOGLE_MAPS_API_KEY` set, the server refreshes live traffic as departure approaches, at most every 15 minutes per event.
 
-With `GOOGLE_MAPS_API_KEY` set, the server refreshes live traffic for events away from home as departure approaches, at most every 15 minutes per event.
+Events away from home also get a short weather tip, such as "36°F by then · Bring gloves". The tips are simple rules that run on the Pi.
 
-## Vivid day and night themes
+## What the display shows
 
-The dashboard switches palettes at the local sunrise and sunset times that Open-Meteo publishes, so the look follows the season instead of a fixed hour. Daylight hours use a vivid azure-to-teal scene with a warm golden glow; after sunset the wall moves to deep indigo, violet, and neon cyan. Both palettes crossfade over about two seconds, and slow drifting light fields keep the screen from looking frozen.
+| Time | Display |
+| --- | --- |
+| 6:00 AM to 9:00 AM | Clock, date with the weather, next event |
+| 9:00 AM to 5:00 PM | Clock, date, next event and how many more follow |
+| 5:00 PM to 9:30 PM | The same, then tomorrow's first event |
+| 9:30 PM to 6:00 AM | Only a very dim clock, unless it is time to leave |
 
-The server owns that decision and serves it at `GET /api/theme` with a short build fingerprint. The kiosk polls the endpoint once a minute, so the palette changes on its own even after weeks of uptime. When a deploy changes the fingerprint, the page reloads once so new HTML, CSS, and JavaScript are picked up without anyone touching the Pi.
+- A line along the bottom runs from sunrise to sunset, with a light for each event.
+- Snow settles on the clock digits, rain splashes off them, and storms bring a soft flash.
+- Every hour a constellation crosses the sky. A car waits at the bottom before it is time to leave and drives off when it is.
+- On a day without events, a question appears during the day and its answer in the evening. `OPENAI_MODEL` writes one question a day; without an API key a built-in list is used.
 
-To preview either palette without waiting for the sun:
+Add a time or weather to the address to preview it, for example `http://localhost:4173/?at=17:30&weather=snow`. `weather` can be `snow`, `rain`, `storm`, `sun`, or `cloud`.
 
-```bash
-HOME_CHIME_THEME_PHASE=day node --env-file=.env server.mjs
-```
-
-Use `night` for the other palette, and leave the variable unset for normal operation.
+`GET /api/theme` includes a build fingerprint. When an update changes it, the page reloads itself once.
 
 ## Sunrise and sunset generated backgrounds
 
-If `OPENAI_API_KEY` is present, Home Chime requests one low-quality WebP image from the OpenAI Images API at the local sunrise and sunset times supplied by Open-Meteo. Each picture is a close-up, such as frost on a window or the gears of a watch, that suits the season, the weather, and day or night. The text model in `OPENAI_MODEL` (default `gpt-6-luna`) invents each subject from the season, weather, holiday, and recent subjects; it never receives the schedule, names, or location. If it is unavailable, a built-in list is used. Recent subjects are not repeated, and about one picture in four hides a small surprise. The style is photorealistic, not cartoon-like. The prompt keeps the subject at the right edge and also reflects major U.S. and Chinese holidays and any birthday saved in Admin. Before showing a picture, the dashboard measures its brightness and dims it as needed so white text stays readable. The display adds a subtle browser animation over the generated scene; the Images API itself returns a static WebP rather than a GIF. It keeps the image at `data/dashboard-background.webp` and reuses it until the next sunrise or sunset. The API key never reaches the browser.
+If `OPENAI_API_KEY` is present, Home Chime requests one low-quality WebP image from the OpenAI Images API at the local sunrise and sunset times supplied by Open-Meteo. Each picture is a close-up, such as frost on a window or the gears of a watch, that suits the season, the weather, and day or night. The text model in `OPENAI_MODEL` (default `gpt-6-luna`) invents each subject from the season, weather, holiday, and recent subjects; it never receives the schedule, names, or location. If it is unavailable, a built-in list is used. Recent subjects are not repeated, and about one picture in four hides a small surprise. The style is photorealistic, not cartoon-like. The prompt keeps the subject at the right edge and also reflects major U.S. and Chinese holidays and any birthday saved in Admin. Before showing a picture, the dashboard measures its brightness and dims it as needed so white text stays readable. It keeps the image at `data/dashboard-background.webp` and reuses it until the next sunrise or sunset. The API key never reaches the browser.
 
 In Admin, add a birthday as `MM-DD` for each family member. The year is intentionally not stored; birthdays only influence the celebratory dashboard atmosphere.
 
@@ -51,7 +55,7 @@ OPENAI_API_KEY=your-api-key
 HOME_CHIME_BACKGROUND_MODEL=gpt-image-2.5-flare
 ```
 
-If image generation is unavailable, the dashboard continues with its built-in gradient background.
+If image generation is unavailable, the dashboard uses the six pictures in `public/assets/scenes`, chosen by time of day and weather.
 
 ## Raspberry Pi deployment
 

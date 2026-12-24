@@ -23,3 +23,12 @@ test('normalizes an Open-Meteo response for the dashboard', () => {
     date: '2026-10-24', weekday: 'Saturday', condition: 'Partly cloudy', visual: 'partly-cloudy', high: 67, low: 52, precipitation: 25, wind: 14, uvIndex: 4, sunrise: '2026-10-24T07:24', sunset: '2026-10-24T18:08'
   });
 });
+
+test('the hourly forecast is kept for event tips', () => {
+  const { hourly } = toDashboardWeather({
+    current: { temperature_2m: 40, weather_code: 3 },
+    daily: { time: ['2026-12-24'], weather_code: [3], temperature_2m_max: [41], temperature_2m_min: [30] },
+    hourly: { time: ['2026-12-24T16:00'], temperature_2m: [35.6], precipitation_probability: [70], weather_code: [73], wind_speed_10m: [8.2] }
+  });
+  assert.deepEqual(hourly, [{ time: '2026-12-24T16:00', temperature: 36, precipitation: 70, wind: 8, visual: 'snow' }]);
+});
