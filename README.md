@@ -20,7 +20,15 @@ Set `HOME_CHIME_ADMIN_PASSWORD` before starting. Then open `http://<pi-address>:
 
 Weather comes directly from [Open-Meteo](https://open-meteo.com/) for Princeton Junction, NJ (ZIP 08550). It refreshes every ten minutes and retains the last successful result during a brief provider outage. No weather API key or MCP service is required.
 
-The dashboard refreshes the schedule every minute. Reminder checks run every 30 seconds and use the browser's text-to-speech voice as a development placeholder.
+The dashboard refreshes the schedule every minute. Reminder checks run every 30 seconds. A due reminder makes its calendar card glow and is spoken once with the browser's text-to-speech voice. While the dashboard is open, the same check refreshes live traffic for events away from home, at most every 15 minutes per event as departure approaches.
+
+Chromium on Raspberry Pi OS stays silent unless a speech engine is installed and the page may play sound without a click:
+
+```bash
+sudo apt install speech-dispatcher espeak-ng
+```
+
+Start Chromium with `--enable-speech-dispatcher --autoplay-policy=no-user-gesture-required` in addition to your kiosk flags. A reminder that could not be spoken is retried until its ten-minute alert ends.
 
 ## Vivid day and night themes
 
@@ -152,6 +160,8 @@ sudo systemctl enable --now home-chime-update.timer
 systemctl list-timers home-chime-update.timer
 ```
 
-If your Pi user or checkout differ from the defaults, edit `HOME_CHIME_APP_DIR`, `HOME_CHIME_APP_USER`, and `HOME_CHIME_SERVICE` in `/etc/systemd/system/home-chime-update.service`. The updater refuses to run when tracked files have local edits, so hand tuning on the Pi is never overwritten. Follow its output with `journalctl -u home-chime-update.service`.
+If your Pi user or checkout differ from the defaults, edit `HOME_CHIME_APP_DIR`, `HOME_CHIME_APP_USER`, and `HOME_CHIME_SERVICE` in `/etc/systemd/system/home-chime-update.service`. The updater refuses to run when tracked files have local edits, so hand tuning on the Pi is never overwritten. Git runs as `HOME_CHIME_APP_USER`, so the checkout stays owned by that user.
+
+Versions of `scripts/update.sh` that ran Git as root stopped with `detected dubious ownership` and could not update themselves. If that is in your log, run the manual update above once. Follow the updater's output with `journalctl -u home-chime-update.service`.
 
 For the dedicated monitor, configure Chromium kiosk mode to open `http://localhost:4173` after desktop auto-login.

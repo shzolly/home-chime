@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { expandRecurringEvents, toDashboardEvents } from './lib/events.mjs';
 import { backgroundScheduleSlot, getDashboardBackground, getDashboardBackgroundStatus } from './lib/background.mjs';
 import { getDriveTime } from './lib/travel.mjs';
-import { selectDueReminders } from './lib/reminders.mjs';
+import { reminderSpeech, selectDueReminders } from './lib/reminders.mjs';
 import { createStore } from './lib/store.mjs';
 import { getOccasion } from './lib/occasion.mjs';
 import { themeSchedule } from './lib/theme.mjs';
@@ -19,6 +19,8 @@ const publicDirectory = join(root, 'public');
 const adminPassword = process.env.HOME_CHIME_ADMIN_PASSWORD;
 const forcedThemePhase = ['day', 'night'].includes(process.env.HOME_CHIME_THEME_PHASE) ? process.env.HOME_CHIME_THEME_PHASE : undefined;
 const sessions = new Map();
+const travelAttempts = new Map();
+const travelRefreshMs = 15 * 60_000;
 const store = await createStore();
 const buildId = await computeBuildId(root);
 const calendarWindowOptions = new Set([4, 8, 12, 24]);
@@ -43,6 +45,11 @@ function themeFor(now, weather) {
   return forcedThemePhase ? { ...theme, phase: forcedThemePhase, forced: true } : theme;
 }
 
+// Every endpoint shares the refresh interval chosen in Admin.
+function currentWeather() {
+  return getWeather({ refreshAfter: store.getSettings().weatherRefreshMinutes * 60_000 });
+}
+
 async function parseJson(request) {
   const parts = [];
   for await (const chunk of request) parts.push(chunk);
@@ -50,7 +57,9 @@ async function parseJson(request) {
 }
 
 function parseCookies(request) {
-  return Object.fromEntries((request.headers.cookie ?? '').split(';').map((item) => item.trim().split('=').map(decodeURIComponent)).filter(([key]) => key));
+  // Other apps on the same host can set cookies that are not valid URI encoding.
+  const decode = (value) => { try { return decodeURIComponent(value); } catch { return value; } };
+  return Object.fromEntries((request.headers.cookie ?? '').split(';').map((item) => item.trim().split('=').map(decode)).filter(([key]) => key));
 }
 
 function currentSession(request) {
@@ -169,8 +178,11 @@ async function refreshApproachingTravel(events, settings, now) {
     const referenceMinutes = event.latestDriveMinutes ?? event.initialDriveMinutes ?? 0;
     const refreshWindowMinutes = Math.max(120, referenceMinutes + settings.travelBufferMinutes + 30);
     const checkedAt = Date.parse(event.latestDriveCheckedAt ?? event.initialDriveCheckedAt ?? '');
-    if (minutesUntil <= 0 || minutesUntil > refreshWindowMinutes || (Number.isFinite(checkedAt) && now.getTime() - checkedAt < 15 * 60_000)) continue;
+    if (minutesUntil <= 0 || minutesUntil > refreshWindowMinutes || (Number.isFinite(checkedAt) && now.getTime() - checkedAt < travelRefreshMs)) continue;
     refreshed.add(event.id);
+    // Reminders are polled every 30 seconds, so failed lookups must wait too.
+    if (now.getTime() - (travelAttempts.get(event.id) ?? 0) < travelRefreshMs) continue;
+    travelAttempts.set(event.id, now.getTime());
     try {
       const travel = await getDriveTime({ origin: settings.homeAddress, destination: event.location });
       const leaveMinutesBefore = travel.durationMinutes + settings.travelBufferMinutes;
@@ -188,7 +200,7 @@ async function refreshApproachingTravel(events, settings, now) {
 async function refreshDashboardBackground() {
   const now = new Date();
   let weather;
-  try { weather = await getWeather(); } catch { /* The scene can still render when weather is briefly unavailable. */ }
+  try { weather = await currentWeather(); } catch { /* The scene can still render when weather is briefly unavailable. */ }
   return getDashboardBackground({
     now,
     slot: backgroundScheduleSlot(now, weather),
@@ -204,9 +216,11 @@ function scheduleBackgroundRefresh() {
   }, millisecondsUntilNextMinute);
 }
 
-const server = createServer(async (request, response) => {
+async function handleRequest(request, response) {
   const method = request.method ?? 'GET';
-  const requestUrl = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`);
+  let requestUrl;
+  // The Host header is irrelevant to routing, so it cannot make a URL invalid.
+  try { requestUrl = new URL(`http://localhost${request.url ?? '/'}`); } catch { return sendJson(response, 400, { error: 'Bad request.' }); }
 
   if (method === 'GET' && requestUrl.pathname === '/api/admin/session') {
     return sendJson(response, 200, { authenticated: Boolean(currentSession(request)), configured: Boolean(adminPassword) });
@@ -330,7 +344,7 @@ const server = createServer(async (request, response) => {
   if (method === 'GET' && requestUrl.pathname === '/api/theme') {
     const now = new Date();
     let weather;
-    try { weather = await getWeather(); } catch { /* The clock fallback keeps the palette switching twice a day. */ }
+    try { weather = await currentWeather(); } catch { /* The clock fallback keeps the palette switching twice a day. */ }
     return sendJson(response, 200, { theme: themeFor(now, weather), build: buildId, now: now.toISOString() });
   }
 
@@ -338,18 +352,19 @@ const server = createServer(async (request, response) => {
     try {
       const settings = store.getSettings();
       const now = new Date();
-      const weather = await getWeather({ refreshAfter: settings.weatherRefreshMinutes * 60 * 1000 });
+      let weather = null;
+      try { weather = await currentWeather(); } catch { /* The family calendar must stay up without weather. */ }
       const events = toDashboardEvents(applyReminderBuffer(expandRecurringEvents(store.listEvents(), { now }), settings).slice(0, 16), { now });
-      return sendJson(response, 200, { weather, events, settings, now: now.toISOString(), theme: themeFor(now, weather), build: buildId });
+      return sendJson(response, 200, { weather, events, settings: { calendarWindowHours: settings.calendarWindowHours }, now: now.toISOString(), theme: themeFor(now, weather), build: buildId });
     } catch {
-      return sendJson(response, 503, { error: 'Weather is temporarily unavailable.' });
+      return sendJson(response, 503, { error: 'The dashboard is temporarily unavailable.' });
     }
   }
 
   if (method === 'GET' && requestUrl.pathname === '/api/background/status') {
     const now = new Date();
     let weather;
-    try { weather = await getWeather(); } catch { /* A fallback slot keeps the existing background available. */ }
+    try { weather = await currentWeather(); } catch { /* A fallback slot keeps the existing background available. */ }
     return sendJson(response, 200, {
       background: await getDashboardBackgroundStatus(),
       slot: backgroundScheduleSlot(now, weather),
@@ -376,7 +391,6 @@ const server = createServer(async (request, response) => {
     const dueEvents = selectDueReminders(applyReminderBuffer(upcomingEvents, settings), { now });
     const reminders = dueEvents
       .filter((event) => !store.reminderWasDelivered(event.id, event.startsAt))
-      .filter((event) => store.markReminderDelivered(event.id, event.startsAt))
       .map((event) => ({
         id: event.id,
         occurrenceStartsAt: event.startsAt,
@@ -385,9 +399,21 @@ const server = createServer(async (request, response) => {
         location: event.location,
         startsAt: event.startsAt,
         reminderMinutes: event.reminderMinutes,
-        speech: `Reminder: ${event.memberName}, ${event.title} is coming up in ${event.reminderMinutes} minutes${event.location.toLowerCase() === 'home' ? '' : ` at ${event.location}`}.`
+        speech: reminderSpeech(event, { now: new Date() })
       }));
     return sendJson(response, 200, { reminders });
+  }
+
+  // The dashboard confirms a reminder once it is actually being spoken, so a
+  // browser that cannot speak does not use it up.
+  if (method === 'POST' && requestUrl.pathname === '/api/reminders/delivered') {
+    let input;
+    try { input = await parseJson(request); } catch { return sendJson(response, 400, { error: 'Reminder details are invalid.' }); }
+    const startsAt = typeof input?.occurrenceStartsAt === 'string' ? Date.parse(input.occurrenceStartsAt) : NaN;
+    if (!Number.isInteger(input?.id) || Number.isNaN(startsAt)) return sendJson(response, 400, { error: 'Reminder details are invalid.' });
+    if (!store.getEvent(input.id)) return sendJson(response, 404, { error: 'Event not found.' });
+    store.markReminderDelivered(input.id, new Date(startsAt).toISOString());
+    return sendJson(response, 200, { delivered: true });
   }
 
   if (method !== 'GET' && method !== 'HEAD') return sendJson(response, 405, { error: 'Method not allowed.' });
@@ -403,6 +429,15 @@ const server = createServer(async (request, response) => {
   } catch {
     sendJson(response, 404, { error: 'Not found.' });
   }
+}
+
+// One bad request must never take the wall display down.
+const server = createServer((request, response) => {
+  handleRequest(request, response).catch((error) => {
+    console.error(`${request.method} ${request.url} failed: ${error.stack ?? error}`);
+    if (response.headersSent) response.destroy();
+    else sendJson(response, 500, { error: 'Something went wrong.' });
+  });
 });
 
 server.listen(port, '0.0.0.0', () => {
