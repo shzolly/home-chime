@@ -1,3 +1,5 @@
+import { sceneBrightness } from './legibility.js';
+
 const timeElement = document.querySelector('#time');
 const calendarList = document.querySelector('#calendar-list');
 const calendarPanel = document.querySelector('.calendar-panel');
@@ -153,10 +155,12 @@ async function loadBackground(force = false, slot) {
       image.onerror = reject;
       image.src = objectUrl;
     });
+    const brightness = sceneBrightness(image);
     if (!background.classList.contains('has-image')) {
       if (backgroundObjectUrl) URL.revokeObjectURL(backgroundObjectUrl);
       backgroundObjectUrl = objectUrl;
       background.style.backgroundImage = `url("${objectUrl}")`;
+      background.style.setProperty('--scene-brightness', brightness);
       background.classList.add('has-image');
       document.body.classList.add('has-background');
       backgroundVersion = nextVersion;
@@ -167,6 +171,7 @@ async function loadBackground(force = false, slot) {
     if (nextBackgroundObjectUrl) URL.revokeObjectURL(nextBackgroundObjectUrl);
     nextBackgroundObjectUrl = objectUrl;
     nextBackground.style.backgroundImage = `url("${objectUrl}")`;
+    nextBackground.style.setProperty('--scene-brightness', brightness);
     nextBackground.classList.add('has-image');
     requestAnimationFrame(() => nextBackground.classList.add('is-visible'));
     backgroundVersion = nextVersion;
@@ -176,10 +181,11 @@ async function loadBackground(force = false, slot) {
       backgroundObjectUrl = objectUrl;
       nextBackgroundObjectUrl = undefined;
       background.style.backgroundImage = `url("${objectUrl}")`;
+      background.style.setProperty('--scene-brightness', brightness);
       nextBackground.classList.remove('is-visible', 'has-image');
       nextBackground.style.backgroundImage = '';
       backgroundFadeTimer = undefined;
-    }, 1_550);
+    }, 4_050);
   } catch (error) {
     if (objectUrl && objectUrl !== backgroundObjectUrl && objectUrl !== nextBackgroundObjectUrl) URL.revokeObjectURL(objectUrl);
     throw error;
