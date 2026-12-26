@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dateLine, departure, homeClock, lineFor, minutesIn, phaseAt } from '../public/moment.js';
+import { dateLine, departure, homeClock, lineFor, minutesIn, phaseAt, quizFor } from '../public/moment.js';
 
 const at = (time, day = '2026-12-24') => Date.parse(`${day}T${time}:00-05:00`);
 const event = (title, start, end, extra = {}) => ({ title, color: '#4f7cac', time: start, startsAt: new Date(at(start)).toISOString(), endsAt: new Date(at(end)).toISOString(), ...extra });
 const practice = event('Practice', '16:00', '17:00', { leaveAt: new Date(at('15:35')).toISOString(), tip: '36°F by then · Bring gloves' });
 const piano = event('Piano', '18:00', '19:00');
-const question = { question: 'Why is the sky blue?', answer: 'Air scatters blue light most.', startsAt: new Date(at('10:00')).toISOString() };
 
 test('the display follows home time, not the computer', () => {
   assert.deepEqual(homeClock(at('07:30')), { date: '2026-12-24', minutes: 450 });
@@ -37,21 +36,25 @@ test('events at home are announced ten minutes ahead, even at night', () => {
   assert.equal(lineFor(at('17:52'), { today: [piano] }).title, 'Piano in 8 min');
   const late = event('Eclipse', '23:00', '23:30');
   assert.equal(lineFor(at('22:55'), { today: [late] }).title, 'Eclipse in 5 min');
-  assert.equal(lineFor(at('22:00'), { today: [late], question, notice: 'Snow at 11 PM' }), undefined);
+  assert.equal(lineFor(at('22:00'), { today: [late], notice: 'Snow at 11 PM' }), undefined);
 });
 
-test('a free day asks a question and answers it an hour later', () => {
-  assert.deepEqual(lineFor(at('10:00'), { today: [], question }), { kind: 'quiz', title: question.question });
-  assert.equal(lineFor(at('10:59'), { today: [], question }).title, question.question);
-  assert.deepEqual(lineFor(at('11:00'), { today: [], question }), { kind: 'quiz', title: question.answer, tip: question.question });
-  assert.equal(lineFor(at('11:30'), { today: [], question: { ...question, answer: undefined } }).title, question.question);
-  assert.equal(lineFor(at('10:00'), { today: [], question, notice: 'Rain at 1 PM · Take an umbrella' }).kind, 'alert');
+test('each question is answered an hour later, next to a new one', () => {
+  const [seven, eight] = ['07:00', '08:00'].map((time) => ({ startsAt: new Date(at(time)).toISOString(), question: `Question of ${time}`, answer: 'Yes.' }));
+  const questions = [seven, eight];
+  assert.deepEqual(quizFor(at('06:59'), questions), { question: undefined, solved: undefined });
+  assert.deepEqual(quizFor(at('07:30'), questions), { question: seven, solved: undefined });
+  assert.deepEqual(quizFor(at('08:00'), questions), { question: eight, solved: seven });
+  assert.deepEqual(quizFor(at('09:59'), questions), { question: undefined, solved: eight });
+  assert.deepEqual(quizFor(at('10:00'), questions), { question: undefined, solved: undefined });
+  const last = { ...eight, startsAt: new Date(at('21:00')).toISOString() };
+  assert.deepEqual(quizFor(at('21:30'), [last]), {}, 'late at night only the clock remains');
 });
 
 test('after the last event the evening looks ahead to tomorrow', () => {
   const tomorrow = [{ ...piano, time: '9:00 AM' }];
   assert.equal(lineFor(at('18:30'), { today: [piano], tomorrow }).time, 'Now');
-  assert.equal(lineFor(at('19:30'), { today: [piano], tomorrow, question }).time, 'Tomorrow 9:00 AM');
+  assert.equal(lineFor(at('19:30'), { today: [piano], tomorrow }).time, 'Tomorrow 9:00 AM');
   assert.equal(lineFor(at('19:30'), {}), undefined);
 });
 

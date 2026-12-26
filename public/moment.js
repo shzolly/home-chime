@@ -7,7 +7,6 @@ const leaveNoticeMinutes = 25;
 const leaveGraceMinutes = 3;
 const startNoticeMinutes = 10;
 const tipHours = 2.5;
-const answerAfterMinutes = 60;
 
 /** Home time, whatever time zone the computer is set to. */
 export function homeClock(instant) {
@@ -40,9 +39,16 @@ function eventLine(event, time, more = 0) {
   return { kind: 'event', time, title: event.title, color: event.color, more: more ? `+${more} more` : '' };
 }
 
+/** The question of this hour, and the one of the hour before with its answer. */
+export function quizFor(now, questions = []) {
+  if (phaseAt(homeClock(now).minutes) === 'night') return {};
+  const askedAt = (hoursAgo) => questions.find(({ startsAt }) => Math.floor((now - Date.parse(startsAt)) / 3_600_000) === hoursAgo);
+  return { question: askedAt(0), solved: askedAt(1) };
+}
+
 /** The one line under the date, or undefined when there is nothing to say. */
 export function lineFor(now, data = {}) {
-  const { today = [], tomorrow = [], question, notice } = data;
+  const { today = [], tomorrow = [], notice } = data;
   const phase = phaseAt(homeClock(now).minutes);
   const leaving = departure(now, today);
   if (leaving) {
@@ -59,10 +65,6 @@ export function lineFor(now, data = {}) {
   if (notice) return { kind: 'alert', title: notice };
   const running = today.find((event) => Date.parse(event.endsAt) > now);
   if (running) return eventLine(running, 'Now');
-  if (!today.length && question) {
-    const answered = question.answer && now - Date.parse(question.startsAt) >= answerAfterMinutes * 60_000;
-    return answered ? { kind: 'quiz', title: question.answer, tip: question.question } : { kind: 'quiz', title: question.question };
-  }
   if (phase === 'evening' && tomorrow.length) return eventLine(tomorrow[0], `Tomorrow ${tomorrow[0].time}`);
   return undefined;
 }

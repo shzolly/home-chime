@@ -365,7 +365,7 @@ async function handleRequest(request, response) {
         ...days,
         sunrise: sunrise.at,
         sunset: sunset.at,
-        question: asker.current(now),
+        questions: asker.current(),
         now: now.toISOString()
       });
     } catch {
