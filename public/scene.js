@@ -1,4 +1,4 @@
-// The moving parts of the display: clock, weather, day line, hourly visitors
+// The moving parts of the display: clock, weather, day line, visitors
 // and the car. Everything is drawn on one canvas at 30 frames a second at most,
 // and slower while nothing moves, to go easy on a Raspberry Pi.
 const turn = Math.PI * 2;
@@ -10,12 +10,22 @@ const mix = (from, to, k) => channels(from).map((value, index) => value + (chann
 const rgba = (color, alpha = 1) => `rgba(${color.map(Math.round).join()},${alpha})`;
 const column = 3;
 
+const ring = (x, y, radius) => Array.from({ length: 8 }, (_, index) => [x + radius * Math.cos(index * turn / 8), y + radius * Math.sin(index * turn / 8)]);
+
 // Visitors are constellations: points, and the lines between them.
 const constellations = {
   whale: { points: [[1.5, .1], [1.2, -.35], [.6, -.6], [-.1, -.55], [-.8, -.25], [-1.4, -.05], [-1.95, -.5], [-2.05, .1], [-.7, .2], [.1, .42], [.9, .45], [.2, .8], [.98, -.08], [.6, -1], [.4, -1.25], [.85, -1.25]], lines: [[0, 1, 2, 3, 4, 5, 6], [5, 7], [5, 8, 9, 10, 0], [9, 11, 10], [2, 13, 14], [13, 15]] },
   rocket: { points: [[1.7, 0], [1, -.36], [-.6, -.36], [-1.2, -.85], [-1, -.2], [-1, .2], [-1.2, .85], [-.6, .36], [1, .36], [.45, 0], [-1.6, 0], [-2.2, 0]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 0], [1, 8], [4, 10, 5], [10, 11]] },
   saucer: { points: [[-1.6, .1], [-.65, -.15], [-.4, -.65], [0, -.82], [.4, -.65], [.65, -.15], [1.6, .1], [.8, .42], [0, .5], [-.8, .42], [-.5, 1.2], [.5, 1.2]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0], [1, 5], [9, 10], [7, 11]] },
-  dragon: { points: [[1.9, .05], [1.45, -.3], [1.1, -.05], [1.45, .22], [1.15, -.75], [.8, -.6], ...Array.from({ length: 9 }, (_, index) => [.7 - index * .38, 0]), [-2.8, -.35], [-2.75, .3], [2.35, -.25], [2.3, .4]], lines: [[0, 1, 2, 3, 0], [1, 4], [2, 5], [2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], [14, 16], [0, 17], [0, 18]] }
+  dragon: { points: [[1.9, .05], [1.45, -.3], [1.1, -.05], [1.45, .22], [1.15, -.75], [.8, -.6], ...Array.from({ length: 9 }, (_, index) => [.7 - index * .38, 0]), [-2.8, -.35], [-2.75, .3], [2.35, -.25], [2.3, .4]], lines: [[0, 1, 2, 3, 0], [1, 4], [2, 5], [2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], [14, 16], [0, 17], [0, 18]] },
+  turtle: { points: [[-1, .2], [-.7, -.35], [0, -.6], [.7, -.35], [1, .2], [0, .3], [1.4, -.12], [1.75, -.2], [1.7, .12], [.95, .85], [-1.1, .75], [-1.35, .35], [-.3, -.1], [.3, -.1]], lines: [[0, 1, 2, 3, 4, 5, 0], [3, 6, 7, 8, 4], [4, 9, 5], [0, 10, 5], [0, 11], [1, 12, 13, 3], [12, 5, 13]] },
+  dinosaur: { points: [[1.9, -.95], [1.5, -1.15], [1.25, -.9], [.8, -.2], [.1, -.45], [-.7, -.2], [-1.5, .2], [-2.3, .25], [-.75, .35], [-.8, .95], [-.4, .95], [-.3, .4], [.4, .4], [.45, .95], [.85, .95], [.9, .3]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 2], [2, 0]] },
+  bicycle: { points: [...ring(-1, .35, .55), ...ring(1, .35, .55), [-1, .35], [1, .35], [-.05, .4], [-.4, -.45], [.68, -.45], [-.6, -.55], [-.2, -.55], [.6, -.75], [.95, -.8]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 0], [8, 9, 10, 11, 12, 13, 14, 15, 8], [16, 18, 19, 16], [18, 20, 19], [17, 20, 23, 24], [21, 22]] },
+  plane: { points: [[1.8, -.1], [-1.5, -.8], [-.85, -.05], [-1.2, .75], [-.55, .25]], lines: [[0, 1, 2, 0, 3, 4, 0], [2, 4]] },
+  balloon: { points: [[0, -1], [.6, -.8], [.85, -.3], [.6, .15], [.22, .5], [-.22, .5], [-.6, .15], [-.85, -.3], [-.6, -.8], [.2, .8], [.2, 1.1], [-.2, 1.1], [-.2, .8]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 0], [0, 4], [0, 5], [4, 9, 10, 11, 12, 5], [9, 12]] },
+  butterfly: { points: [[0, -.35], [0, .5], [.35, -.8], [-.35, -.8], [1.05, -.95], [1.3, -.4], [.75, .05], [1, .6], [.45, .8], [-1.05, -.95], [-1.3, -.4], [-.75, .05], [-1, .6], [-.45, .8]], lines: [[0, 1], [2, 0, 3], [0, 4, 5, 6, 0], [6, 7, 8, 1], [0, 9, 10, 11, 0], [11, 12, 13, 1]] },
+  fox: { points: [[1.95, -.2], [1.5, -.5], [1.4, -.95], [1.15, -.5], [.5, -.35], [-.6, -.35], [-1.3, -.75], [-2.2, -.5], [-1.4, -.25], [-.8, .15], [-1.3, .8], [-.45, .2], [.4, .2], [1.2, .75], [.9, .1], [1.35, 0]], lines: [[0, 1, 2, 3, 4, 5, 6, 7, 8, 5], [8, 9, 10, 11, 12, 13, 14, 15, 0], [3, 15]] },
+  satellite: { points: [[-.35, -.35], [.35, -.35], [.35, .35], [-.35, .35], [.65, -.3], [1.25, -.3], [1.85, -.3], [1.85, .3], [1.25, .3], [.65, .3], [-.65, -.3], [-1.25, -.3], [-1.85, -.3], [-1.85, .3], [-1.25, .3], [-.65, .3], [.35, 0], [.65, 0], [-.35, 0], [-.65, 0], [0, -.35], [0, -.65], [-.35, -1], [.35, -1]], lines: [[0, 1, 2, 3, 0], [4, 5, 6, 7, 8, 9, 4], [5, 8], [10, 11, 12, 13, 14, 15, 10], [11, 14], [16, 17], [18, 19], [20, 21], [22, 21, 23, 22]] }
 };
 
 function layer(width, height) {
@@ -63,7 +73,7 @@ export function createScene(canvas) {
     if (!resized && text === clockText && color === clockColor) return;
     const before = glyphs;
     const changed = text !== clockText;
-    size = Math.min(H * .45, W * .3);
+    size = Math.min(H * .39, W * .28);
     g.font = font();
     const widths = [...text].map((character) => g.measureText(character).width);
     const total = widths.reduce((sum, width) => sum + width, 0);
@@ -73,7 +83,7 @@ export function createScene(canvas) {
     const oldLeft = left;
     const oldSnow = snow;
     left = (W - total) / 2;
-    baseline = H * .53;
+    baseline = H * .435;
     let x = left;
     glyphs = [...text].map((character, index) => {
       const image = layer(widths[index] + size * .16, size * 1.3);
@@ -200,7 +210,7 @@ export function createScene(canvas) {
         flake.y = -H * .02;
       }
       // Flakes shrink away behind the words, so they never touch the text.
-      const outside = Math.max((Math.abs(flake.x - W / 2) - W * .3) / (H * .06), (H * .55 - flake.y) / (H * .05), (flake.y - H * .86) / (H * .05));
+      const outside = Math.max((Math.abs(flake.x - W / 2) - W * .44) / (H * .06), (H * .47 - flake.y) / (H * .05), (flake.y - H * .88) / (H * .05));
       const radius = flake.radius * clamp(outside);
       if (radius > 0) { g.moveTo(flake.x + radius, flake.y); g.arc(flake.x, flake.y, radius, 0, turn); }
       return true;
@@ -307,19 +317,29 @@ export function createScene(canvas) {
     g.restore();
   }
 
-  // ---- Every hour a constellation crosses the sky
+  // ---- Every quarter of an hour a constellation crosses the sky
   let visitor;
+  let waiting = [];
+  function visit() {
+    if (stillness.matches) return;
+    // Every visitor comes once, in random order, before one returns.
+    if (!waiting.length) waiting = Object.keys(constellations).filter((name) => name !== visitor?.name);
+    const [name] = waiting.splice(Math.floor(random() * waiting.length), 1);
+    visitor = { name, progress: 0 };
+  }
+
   function drawVisitor(dt) {
     if (!visitor) return;
     visitor.progress += dt / 13;
     if (visitor.progress > 1) { visitor = undefined; return; }
     const { points, lines } = constellations[visitor.name];
-    const unit = H * .085;
+    const unit = H * .075;
     const x = -unit * 4 + (W + unit * 8) * visitor.progress;
-    const y = H * .115 + Math.sin(visitor.progress * 12) * H * .012;
+    const y = H * .09 + Math.sin(visitor.progress * 12) * H * .012;
     const alpha = clamp(Math.min(visitor.progress, 1 - visitor.progress) * 9);
     const bend = (px) => {
       if (visitor.name === 'dragon') return Math.sin(time * 2.2 + px * 1.9) * (px > .75 ? .18 : .3);
+      if (visitor.name === 'butterfly') return Math.abs(px) * Math.sin(time * 5) * .22;
       return visitor.name === 'whale' && px < -1 ? Math.sin(time * 2) * .18 : 0;
     };
     const placed = points.map(([px, py]) => [x + px * unit, y + (py + bend(px)) * unit]);
@@ -447,19 +467,17 @@ export function createScene(canvas) {
   requestAnimationFrame(loop);
 
   return {
+    visit,
     update(next) {
       const first = !state;
-      const hour = Math.floor(next.minutes / 60);
-      const newHour = !first && hour !== Math.floor(state.minutes / 60);
+      const quarter = (minutes) => Math.floor(minutes / 15);
+      const newQuarter = !first && quarter(next.minutes) !== quarter(state.minutes);
       state = next;
       if (first) {
         dim = next.phase === 'night' ? 1 : 0;
         buildClock(true);
       }
-      if (newHour && next.phase !== 'night' && !stillness.matches) {
-        const names = Object.keys(constellations);
-        visitor = { name: names[hour % names.length], progress: 0 };
-      }
+      if (newQuarter && next.phase !== 'night') visit();
     }
   };
 }

@@ -79,7 +79,7 @@ test('the calendar keeps working without weather', async () => {
   assert.equal(response.status, 200);
   assert.equal(home.weather, null);
   assert.deepEqual([...home.today, ...home.tomorrow].map(({ title }) => title), ['Piano', 'Soccer']);
-  assert.ok(home.question.question && home.question.startsAt, 'the built-in list works without a text model');
+  assert.ok(Array.isArray(home.questions), 'questions work without a text model');
   assert.doesNotMatch(JSON.stringify(home), /Soccer field|address/i, 'places stay on the server');
 });
 

@@ -1,5 +1,5 @@
 import { sceneBrightness } from './legibility.js';
-import { dateLine, departure, homeClock, lineFor, minutesIn, phaseAt } from './moment.js';
+import { dateLine, departure, homeClock, lineFor, minutesIn, phaseAt, quizFor } from './moment.js';
 import { createScene } from './scene.js';
 
 // "/?at=17:30&weather=snow" shows another time or weather, to preview the display.
@@ -12,13 +12,24 @@ const pictures = [...document.querySelectorAll('.picture')];
 const dateElement = document.querySelector('#date');
 const lineElement = document.querySelector('#line');
 const tipElement = document.querySelector('#tip');
+const words = document.querySelector('.words');
+const solvedCard = document.querySelector('#solved');
+const questionCard = document.querySelector('#question');
 const scene = createScene(document.querySelector('#scene'));
 let home = {};
 let shownLine = '';
+let shownQuiz = '';
 let shownPicture;
 let pictureChange = Promise.resolve();
 let generated;
 let dashboardBuild;
+
+// A preview of another hour borrows the latest questions.
+function questionsFor(now) {
+  if (!clockOffset) return home.questions;
+  const hour = Math.floor(now / 3_600_000);
+  return home.questions?.slice(-2).reverse().map((entry, index) => ({ ...entry, startsAt: new Date((hour - index) * 3_600_000).toISOString() }));
+}
 
 function setText(element, text = '') {
   if (element.textContent !== text) element.textContent = text;
@@ -46,12 +57,39 @@ function showLine(line) {
   }
 }
 
+// Only one question is open at a time: the solved one keeps its answer beside it.
+function showQuiz({ question, solved }) {
+  const key = JSON.stringify([question, solved]);
+  if (key === shownQuiz) return;
+  shownQuiz = key;
+  solvedCard.hidden = !solved;
+  questionCard.hidden = !question;
+  setText(solvedCard.querySelector('.asked'), solved?.question);
+  setText(solvedCard.querySelector('.answer'), solved?.answer);
+  setText(questionCard.querySelector('.asked'), question?.question);
+}
+
+// The questions take the room that the clock and the calendar leave: large on a
+// quiet day, smaller next to an event with a tip.
+let fitted = '';
+function fitQuiz() {
+  const key = [shownQuiz, shownLine, tipElement.textContent, innerWidth, innerHeight].join('|');
+  if (key === fitted) return;
+  fitted = key;
+  for (let size = 5.4; size >= 2.8; size -= .2) {
+    words.style.setProperty('--quiz-size', size.toFixed(1));
+    if (words.getBoundingClientRect().bottom <= innerHeight * .915) break;
+  }
+}
+
 function update() {
   const now = currentTime();
   const { minutes } = homeClock(now);
   document.documentElement.dataset.phase = phaseAt(minutes);
   setText(dateElement, dateLine(now, home.weather));
   showLine(lineFor(now, home));
+  showQuiz(quizFor(now, questionsFor(now)));
+  fitQuiz();
   scene.update({
     minutes,
     phase: phaseAt(minutes),
@@ -128,7 +166,9 @@ function every(milliseconds, task) {
 }
 
 update();
+if (clockOffset) scene.visit();
 setInterval(update, 1_000);
+document.fonts?.ready.then(() => { fitted = ''; update(); });
 every(60_000, syncHome);
 every(60_000, syncBackground);
 every(60_000, syncBuild);
