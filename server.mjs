@@ -265,6 +265,10 @@ async function handleRequest(request, response) {
   const familyUpdateMatch = requestUrl.pathname.match(/^\/api\/admin\/family\/(\d+)$/);
   if (familyUpdateMatch) {
     if (!requireAdmin(request, response)) return;
+    if (method === 'DELETE') {
+      const result = store.deleteFamily(Number(familyUpdateMatch[1]));
+      return sendJson(response, result ? 200 : 404, result ? { deleted: true, ...result } : { error: 'Family member not found.' });
+    }
     if (method !== 'PUT') return sendJson(response, 405, { error: 'Method not allowed.' });
     try {
       const existing = store.listFamily().find((member) => member.id === Number(familyUpdateMatch[1]));
