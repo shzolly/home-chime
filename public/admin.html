@@ -7,11 +7,10 @@
     <title>Home Chime Admin</title>
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="stylesheet" href="/admin.css" />
-    <link rel="stylesheet" href="/events.css" />
   </head>
   <body>
     <main class="admin-shell">
-      <section id="login-view" class="login-view" aria-labelledby="login-title">
+      <section id="login-view" class="login-view hidden" aria-labelledby="login-title">
         <p class="wordmark">Home Chime</p>
         <h1 id="login-title">Home administration</h1>
         <p>Use the owner password configured on the Raspberry Pi.</p>
@@ -29,55 +28,76 @@
         <p>Set <code>HOME_CHIME_ADMIN_PASSWORD</code> before starting the app. This keeps settings private on your home network.</p>
       </section>
 
-      <section id="admin-view" class="hidden" aria-live="polite">
+      <div id="admin-view" class="hidden">
         <header class="admin-header">
           <a class="wordmark" href="/">Home Chime</a>
-          <div><span>Home network admin</span><button id="logout" class="text-button" type="button">Sign out</button></div>
+          <button id="logout" class="text-button" type="button">Sign out</button>
         </header>
 
-        <div class="admin-intro"><div><p class="section-label">Settings</p><h1>Keep home in sync</h1></div><p>Changes save on the Pi and appear on the dashboard without replacing its calm home screen.</p></div>
+        <section class="panel" aria-labelledby="events-title">
+          <div class="panel-heading"><h1 id="events-title">Events</h1><button id="event-add" type="button">Add event</button></div>
+          <div id="event-filter" class="chips" role="group" aria-label="Show events for"></div>
+          <ul id="event-list" class="event-list"></ul>
+          <details id="past-events" class="hidden">
+            <summary></summary>
+            <ul id="past-list" class="event-list"></ul>
+          </details>
+        </section>
 
         <div class="admin-grid">
           <section class="panel" aria-labelledby="family-title">
-            <div class="panel-heading"><div><p class="section-label">Household</p><h2 id="family-title">Family members</h2></div></div>
-            <ul id="family-list" class="family-list" aria-live="polite"></ul>
-            <form id="family-form" class="family-form">
-              <label for="member-name">Family member</label>
-              <div class="form-row"><input id="member-name" maxlength="60" placeholder="Name" required /><input id="member-birthday" maxlength="5" inputmode="numeric" pattern="\d{2}-\d{2}" placeholder="Birthday MM-DD" aria-label="Birthday, month and day" /><input id="member-color" type="color" value="#4f7cac" aria-label="Member color" /><button id="family-submit" type="submit">Add</button><button id="family-cancel" class="text-button hidden" type="button">Cancel</button></div>
-              <p id="family-message" class="message" role="status"></p>
-            </form>
+            <div class="panel-heading"><h2 id="family-title">Family</h2><button id="member-add" class="quiet-button" type="button">Add person</button></div>
+            <ul id="family-list" class="family-list"></ul>
           </section>
 
-          <section class="panel" aria-labelledby="dashboard-title">
-            <div class="panel-heading"><div><p class="section-label">Dashboard</p><h2 id="dashboard-title">Display behavior</h2></div></div>
-            <form id="settings-form" class="settings-form">
-              <label>Weather refresh <select id="weather-refresh"><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
-              <label for="home-address">Home base for driving <input id="home-address" maxlength="200" autocomplete="street-address" placeholder="Your home address" /></label>
-              <label>Reminder &amp; travel buffer <select id="travel-buffer"><option value="0">No buffer</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option></select></label>
-              <button type="submit">Save dashboard settings</button>
+          <section class="panel" aria-labelledby="settings-title">
+            <div class="panel-heading"><h2 id="settings-title">Settings</h2><span class="muted">Changes save by themselves</span></div>
+            <form id="settings-form">
+              <label>Home address for driving times <input id="home-address" maxlength="200" autocomplete="street-address" placeholder="Your home address" /></label>
+              <label>Extra time before leaving <select id="travel-buffer"><option value="0">None</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option></select></label>
+              <label>Update the weather <select id="weather-refresh"><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
               <p id="settings-message" class="message" role="status"></p>
             </form>
           </section>
-
-          <section class="panel full-width" aria-labelledby="calendar-title">
-            <div class="panel-heading"><div><p class="section-label">Calendar</p><h2 id="calendar-title">Household events</h2></div><span class="muted">Events are stored only on this Pi.</span></div>
-            <label class="calendar-member-picker" for="calendar-member">View schedules for <select id="calendar-member"><option value="">All family members</option></select></label>
-            <form id="event-form" class="event-form">
-              <label for="event-title">Event <input id="event-title" maxlength="120" placeholder="Piano lesson" required /></label>
-              <label for="event-date">Date <input id="event-date" type="date" required /></label>
-              <label for="event-time">Start time <input id="event-time" type="time" required /></label>
-              <label for="event-end-time">End time <input id="event-end-time" type="time" required /></label>
-              <label for="event-location">Location <input id="event-location" maxlength="160" value="Home" required /></label>
-              <label class="repeat-row"><input id="event-weekly" type="checkbox" /><span>Repeat weekly</span></label>
-              <button id="event-submit" type="submit">Add event</button><button id="event-cancel" class="text-button hidden" type="button">Cancel edit</button>
-            </form>
-            <p id="event-message" class="message" role="status"></p>
-            <p class="muted">The household reminder &amp; travel buffer applies to every event. Home events alert before their start; outside events add the buffer to driving time and refresh live traffic near departure. Each alert glows for 10 minutes.</p>
-            <ul id="event-list" class="event-list" aria-live="polite"></ul>
-          </section>
         </div>
-      </section>
+      </div>
     </main>
+
+    <dialog id="event-dialog" aria-labelledby="event-dialog-title">
+      <form id="event-form">
+        <h2 id="event-dialog-title">Add event</h2>
+        <fieldset><legend>Who</legend><div id="event-members" class="chips"></div></fieldset>
+        <label>What <input id="event-title" maxlength="120" placeholder="Piano lesson" autocomplete="off" required /></label>
+        <label>Date <input id="event-date" type="date" required /></label>
+        <div class="form-row">
+          <label>Starts <input id="event-time" type="time" required /></label>
+          <label>Ends <input id="event-end-time" type="time" required /></label>
+        </div>
+        <p id="event-overnight" class="hint hidden">Ends the next day.</p>
+        <label>Where <input id="event-location" maxlength="160" list="known-locations" placeholder="Home" autocomplete="off" aria-describedby="location-hint" /></label>
+        <datalist id="known-locations"></datalist>
+        <p id="location-hint" class="hint">Leave empty for home. With an address, the display says when to leave.</p>
+        <label class="check-row"><input id="event-weekly" type="checkbox" /> Repeat every week</label>
+        <p id="event-message" class="message error" role="alert"></p>
+        <div class="dialog-actions"><button class="quiet-button" type="button" data-close>Cancel</button><button id="event-submit" type="submit">Add event</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="member-dialog" aria-labelledby="member-dialog-title">
+      <form id="member-form">
+        <h2 id="member-dialog-title">Add person</h2>
+        <label>Name <input id="member-name" maxlength="60" autocomplete="off" required /></label>
+        <fieldset>
+          <legend>Birthday (optional)</legend>
+          <div class="form-row"><select id="member-month" aria-label="Birthday month"></select><select id="member-day" aria-label="Birthday day"></select></div>
+        </fieldset>
+        <label>Color on the display <input id="member-color" type="color" /></label>
+        <p id="member-message" class="message error" role="alert"></p>
+        <div class="dialog-actions"><button class="quiet-button" type="button" data-close>Cancel</button><button id="member-submit" type="submit">Add person</button></div>
+      </form>
+    </dialog>
+
+    <p id="toast" class="toast" role="status"></p>
     <script type="module" src="/admin.js"></script>
   </body>
 </html>
