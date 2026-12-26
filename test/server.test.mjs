@@ -92,3 +92,14 @@ test('live traffic sets when to leave for an event away from home', async () => 
   }
   assert.equal(Date.parse(soccer.startsAt) - Date.parse(soccer.leaveAt), 25 * 60_000, '20 minutes of driving plus the 5 minute buffer');
 });
+
+test('removing a person needs a sign-in and takes their events off the display', async () => {
+  const { member } = await admin('/api/admin/family', { name: 'Guest', color: '#4f7cac' });
+  await admin('/api/admin/events', { title: 'Visit', familyMemberId: member.id, startsAt: new Date(Date.now() + 5 * 60_000).toISOString(), endsAt: new Date(Date.now() + 10 * 60_000).toISOString(), location: 'Home' });
+  const remove = (headers) => fetch(`${base}/api/admin/family/${member.id}`, { method: 'DELETE', headers });
+  assert.equal((await remove({})).status, 401);
+  assert.deepEqual(await (await remove({ cookie })).json(), { deleted: true, deletedEvents: 1 });
+  assert.equal((await remove({ cookie })).status, 404);
+  const home = await fetch(`${base}/api/home`).then((response) => response.json());
+  assert.ok(![...home.today, ...home.tomorrow].some(({ title }) => title === 'Visit'));
+});

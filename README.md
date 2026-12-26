@@ -1,28 +1,40 @@
 # Home Chime
 
-Home Chime is a local, Raspberry Pi-friendly family calendar display. It shows a large clock, the date, and the next event or a reminder to leave, and a new question every hour. A drawn close-up, live weather effects, and small surprises keep it interesting. It makes no sound.
+Home Chime is a family calendar display for a spare monitor and a Raspberry Pi. It shows a large clock, the date, the next event or when to leave for it, and a new question every hour. Drawn close-ups, live weather effects, and small surprises keep it interesting. It is only for looking at and makes no sound.
 
-## Run locally
+Everything runs on your own Pi. Events and names stay in a local database, and an admin page on the home network manages them.
 
-Requires Node.js 22 or later.
+## Quick start
 
-```powershell
+Requires Node.js 22 or later. There are no packages to install.
+
+```bash
+git clone https://github.com/shzolly/home-chime.git
+cd home-chime
+cp .env.example .env
+nano .env
+chmod 600 .env
 node --env-file=.env server.mjs
 ```
 
-Open `http://localhost:4173`. Set `PORT` if the Pi needs a different local port.
+In Nano, set `HOME_CHIME_ADMIN_PASSWORD` and any optional keys from the [settings](#settings-in-env), save with `Ctrl+O` and `Enter`, and exit with `Ctrl+X`. Remove the lines of keys you don't have.
 
-## Admin at home
+- **Display:** open `http://localhost:4173` on the Pi and press `F11` for full screen.
+- **Admin:** open `http://<pi-address>:4173/admin` from any device on the home network. `hostname -I` on the Pi shows its address.
 
-Set `HOME_CHIME_ADMIN_PASSWORD` before starting. Then open `http://<pi-address>:4173/admin` from a device on the home network. The admin console stores family members, calendar events, locations, weekly recurrence, and reminder lead times in `data/home-chime.sqlite`. Upcoming events come first, in the order they happen; finished ones are folded under "Past events". Leave the location empty for an event at home. Settings save as soon as you change them.
+Stop the app with `Ctrl+C`.
 
-## Weather and reminders
+### Update
 
-Weather comes directly from [Open-Meteo](https://open-meteo.com/) for Princeton Junction, NJ (ZIP 08550). It refreshes every ten minutes and retains the last successful result during a brief provider outage. No weather API key or MCP service is required.
+Stop the app, then:
 
-The dashboard refreshes the schedule every minute. For an event away from home, a "Leave in 25 min" line appears 25 minutes before it is time to go: the driving time plus the household buffer (5 minutes by default) before the start. Other events are announced ten minutes ahead. With `GOOGLE_MAPS_API_KEY` set, the server refreshes live traffic as departure approaches, at most every 15 minutes per event.
+```bash
+cd ~/home-chime
+git pull
+node --env-file=.env server.mjs
+```
 
-Events away from home also get a short weather tip, such as "36°F by then · Bring gloves". The tips are simple rules that run on the Pi.
+The display reloads itself within a minute or so after an update.
 
 ## What the display shows
 
@@ -31,63 +43,79 @@ Events away from home also get a short weather tip, such as "36°F by then · Br
 | 6:00 AM to 9:00 AM | Clock, date with the weather, next event |
 | 9:00 AM to 5:00 PM | Clock, date, next event and how many more follow |
 | 5:00 PM to 9:30 PM | The same, then tomorrow's first event |
-| 9:30 PM to 6:00 AM | Only a very dim clock, unless it is time to leave |
+| 9:30 PM to 6:00 AM | Only a very dim clock, unless something is about to start |
 
-- A line along the bottom runs from sunrise to sunset, with a light for each event.
-- Snow settles on the clock digits, rain splashes off them, and storms bring a soft flash.
-- Every 15 minutes a constellation crosses the sky: one of 12, in random order. A car waits at the bottom before it is time to leave and drives off when it is.
-- From 7 AM a new question, joke, riddle, or puzzle appears every hour, on busy and quiet days alike. An hour later its answer appears next to the following question. The last question comes at 8 PM and is answered at 9 PM. `OPENAI_MODEL` writes them; without an API key a built-in list is used.
+- **Questions:** from 7 AM a new question, joke, riddle, or puzzle appears every hour, on busy and quiet days alike. An hour later its answer appears next to the following question. The last question comes at 8 PM and is answered at 9 PM.
+- **Day line:** a line along the bottom runs from sunrise to sunset, with a light for each event.
+- **Weather:** snow settles on the clock digits, rain splashes off them, and storms bring a soft flash.
+- **Constellations:** every 15 minutes one of 12 crosses the sky, in random order.
+- **Leaving:** a car waits at the bottom before it is time to leave and drives off when it is.
 
-Add a time or weather to the address to preview it, for example `http://localhost:4173/?at=17:30&weather=snow`. The preview starts with a constellation. `weather` can be `snow`, `rain`, `storm`, `sun`, or `cloud`.
+To preview a moment, add a time or weather to the address, for example `http://localhost:4173/?at=17:30&weather=snow`. `weather` can be `snow`, `rain`, `storm`, `sun`, or `cloud`. The preview starts with a constellation.
 
-`GET /api/theme` includes a build fingerprint. When an update changes it, the page reloads itself once.
+### Reminders
 
-## Sunrise and sunset generated backgrounds
+Reminders are on screen only. For an event away from home, a "Leave in 25 min" line appears 25 minutes before it is time to go. That time is the start of the event minus the driving time and the extra time set in Admin, 5 minutes by default. Other events, and those without a driving time, are announced ten minutes ahead.
 
-If `OPENAI_API_KEY` is present, Home Chime requests one low-quality WebP image from the OpenAI Images API at the local sunrise and sunset times supplied by Open-Meteo. Each picture is a close-up, such as dewy leaves or paper lanterns, that suits the season, the weather, and day or night. The text model in `OPENAI_MODEL` (default `gpt-6-luna`) invents each subject from the season, weather, holiday, and recent subjects; it never receives the schedule, names, or location. If it is unavailable, a built-in list is used. Recent subjects are not repeated, and about one picture in four hides a small surprise. The style is a clean illustration with a slight cartoon charm. The prompt keeps the subject in the corners and also reflects major U.S. and Chinese holidays and any birthday saved in Admin. Before showing a picture, the dashboard measures its brightness and dims it as needed so white text stays readable. It keeps the image at `data/dashboard-background.webp` and reuses it until the next sunrise or sunset. The API key never reaches the browser.
+Driving times need `GOOGLE_MAPS_API_KEY`. They are looked up when an event is saved and refreshed as departure approaches, at most every 15 minutes per event.
 
-In Admin, choose a birthday for each family member. The year is intentionally not stored; birthdays only influence the celebratory dashboard atmosphere.
+Events away from home also get a short weather tip, such as "36°F by then · Bring gloves". The tips are simple rules that run on the Pi.
 
-Optional settings:
+## Admin page
 
-```ini
-OPENAI_API_KEY=your-api-key
-HOME_CHIME_BACKGROUND_MODEL=gpt-image-2.5-flare
-```
+**Events**
+- "Add event" and "Edit" open a form for the person, title, date, times, and place. An end time before the start time means the next day.
+- Leave the place empty for an event at home. With an address, the display says when to leave.
+- An event can repeat every week. Editing or removing it changes every week.
+- Finished events are kept under "Past events".
 
-If image generation is unavailable, the dashboard uses the six pictures in `public/assets/scenes`, chosen by time of day and weather.
+**Family**
+- Each person has a name, a color, and an optional birthday without a year. On a birthday the background turns festive.
+- Removing a person also deletes all of their events, past ones included. The page asks first and says how many there are. This cannot be undone.
 
-## Raspberry Pi deployment
+**Settings**
+- The home address for driving times, the extra time before leaving, and how often the weather updates. Changes save by themselves.
 
-Home Chime requires Node.js 22 or later. Keep the `.env` file only on the Pi; it contains your admin password and any API keys and is intentionally excluded from Git.
+Signing in lasts 12 hours, or until the app restarts. A form that was open keeps what you typed while you sign in again.
 
-### Install the app on the Pi
+## Backgrounds and questions
 
-```bash
-cd ~
-git clone https://github.com/shzolly/home-chime.git
-cd home-chime
-npm install
-cp .env.example .env
-nano .env
-chmod 600 .env
-```
+With `OPENAI_API_KEY`, Home Chime creates one new background at sunrise and one at sunset: a drawn close-up, such as dewy leaves or paper lanterns, that suits the season, the weather, and the time of day. Major U.S. and Chinese holidays show up in it too, and about one picture in four hides a small surprise. The display dims each picture as needed, so white text stays readable. The same key is used to write the hourly questions.
 
-Enter `HOME_CHIME_ADMIN_PASSWORD` in `.env`, plus `OPENAI_API_KEY` if you want generated backgrounds. Save Nano with `Ctrl+O`, press `Enter`, then exit with `Ctrl+X`.
+Without the key, or when OpenAI is unavailable, the display uses the six pictures in `public/assets/scenes` and a built-in list of questions.
 
-### Run manually in a terminal
+## What leaves the Pi
 
-Use this for a first test or when you are making changes:
+| Service | What it receives |
+| --- | --- |
+| [Open-Meteo](https://open-meteo.com/) | The coordinates of the forecast location. No key is needed. |
+| OpenAI, if a key is set | Season, weather, time of day, holiday, whether it is a birthday, and recent subjects and questions. Never events, names, or addresses. |
+| Google Routes, if a key is set | The home address and the place of an event away from home. |
 
-```bash
-cd ~/home-chime
-npm test
-node --env-file=.env server.mjs
-```
+The keys never reach the browser.
 
-Open `http://localhost:4173` on the Pi. To manage Home Chime from another device on the same home network, find the Pi address with `hostname -I` and open `http://<pi-address>:4173/admin`.
+## Settings in `.env`
 
-Stop a manual run with `Ctrl+C`.
+| Name | Purpose |
+| --- | --- |
+| `HOME_CHIME_ADMIN_PASSWORD` | Password for the admin page. Without it the page stays closed. |
+| `PORT` | Port of the app. Default `4173`. |
+| `GOOGLE_MAPS_API_KEY` | Driving times with live traffic. |
+| `OPENAI_API_KEY` | New backgrounds and questions. |
+| `OPENAI_MODEL` | Text model for questions and background ideas. Default `gpt-6-luna`. |
+| `HOME_CHIME_BACKGROUND_MODEL` | Image model. Default `gpt-image-2.5-flare`. |
+| `HOME_CHIME_HOME_LOCATION` | Home address until one is saved in Admin. |
+| `HOME_CHIME_DATA_DIR` | Folder that holds `data/`. Default is the project folder. |
+
+Keep `.env` only on the Pi. Git ignores it, and the `data/` folder too.
+
+The forecast location and time zone are fixed in the code: Princeton Junction, NJ, and Eastern Time. To use Home Chime elsewhere, change `home` in `lib/weather.mjs` and the `America/New_York` time zone in `lib/` and `public/moment.js`.
+
+## Data
+
+`data/home-chime.sqlite` holds the family, events, and admin settings. The same folder keeps the last weather, background, and questions, so the display can start without waiting for them.
+
+## Optional: run in the background
 
 ### Run as a service
 
@@ -141,18 +169,9 @@ sudo systemctl status home-chime
 journalctl -u home-chime -f
 ```
 
-### Deploy a later update
-
-```bash
-cd ~/home-chime
-git pull
-npm install
-sudo systemctl restart home-chime
-```
-
 ### Update automatically from GitHub
 
-Instead of pulling by hand, install the bundled systemd timer. It checks GitHub every 15 minutes, fast-forwards the checkout when there are new commits, and restarts the service if it is running. It never starts a stopped dashboard. The wall display reloads itself within a minute because the build fingerprint changed.
+This needs the service above. Instead of pulling by hand, install the bundled systemd timer. It checks GitHub every 15 minutes, fast-forwards the checkout when there are new commits, and restarts the service if it is running. It never starts a stopped dashboard. The wall display reloads itself within a minute because the build fingerprint changed.
 
 ```bash
 cd ~/home-chime
@@ -164,6 +183,17 @@ systemctl list-timers home-chime-update.timer
 
 If your Pi user or checkout differ from the defaults, edit `HOME_CHIME_APP_DIR`, `HOME_CHIME_APP_USER`, and `HOME_CHIME_SERVICE` in `/etc/systemd/system/home-chime-update.service`. The updater refuses to run when tracked files have local edits, so hand tuning on the Pi is never overwritten. Git runs as `HOME_CHIME_APP_USER`, so the checkout stays owned by that user.
 
-Versions of `scripts/update.sh` that ran Git as root stopped with `detected dubious ownership` and could not update themselves. If that is in your log, run the manual update above once. Follow the updater's output with `journalctl -u home-chime-update.service`.
+Versions of `scripts/update.sh` that ran Git as root stopped with `detected dubious ownership` and could not update themselves. If that is in your log, run `git pull` once by hand. Follow the updater's output with `journalctl -u home-chime-update.service`.
 
-For the dedicated monitor, start the service and then open `http://localhost:4173` in Chromium kiosk mode.
+## Development
+
+```bash
+npm test
+```
+
+| Path | Contents |
+| --- | --- |
+| `server.mjs` | Web server, admin API, and scheduled refreshes |
+| `lib/` | Calendar, weather, traffic, backgrounds, questions, and storage |
+| `public/` | The display (`index.html`, `app.js`, `moment.js`, `scene.js`) and the admin page (`admin.*`) |
+| `deploy/`, `scripts/` | The automatic updater |

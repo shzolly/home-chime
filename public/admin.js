@@ -227,7 +227,7 @@ function renderFamily() {
   $('#family-list').replaceChildren(...members.map((member) => element('li', {},
     dot(member.color),
     element('div', {}, element('strong', { textContent: member.name }), element('small', { textContent: birthdayText(member.birthday) })),
-    element('div', { className: 'actions' }, button('Edit', () => openMember(member))))));
+    element('div', { className: 'actions' }, button('Edit', () => openMember(member)), button('Remove', () => removeMember(member))))));
   if (!members.length) $('#family-list').append(element('li', { className: 'empty', textContent: 'Add the first person who uses Home Chime.' }));
   $('#event-add').textContent = members.length ? 'Add event' : 'Add person';
   renderFilter();
@@ -256,6 +256,21 @@ function openMember(member) {
   $('#member-submit').textContent = member ? 'Save' : 'Add person';
   memberDialog.showModal();
   $('#member-name').focus();
+}
+
+const eventCount = (count) => (count === 1 ? '1 event' : `${count} events`);
+
+async function removeMember(member) {
+  try {
+    // Another device may have added events since this page was opened.
+    await loadEvents();
+    const count = events.filter((event) => event.familyMemberId === member.id).length;
+    const question = count ? `Remove ${member.name} and their ${eventCount(count)}, past ones included?` : `Remove ${member.name}?`;
+    if (!window.confirm(`${question} This cannot be undone.`)) return;
+    const { deletedEvents } = await request(`/api/admin/family/${member.id}`, 'DELETE');
+    toast(`${member.name}${deletedEvents ? ` and ${eventCount(deletedEvents)} were` : ' was'} removed.`);
+    await loadAdmin();
+  } catch (error) { toast(error.message); }
 }
 
 onSubmit($('#member-form'), $('#member-message'), async () => {

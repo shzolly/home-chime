@@ -38,3 +38,19 @@ test('persists family members and settings', async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('deleting a person deletes their events and nobody else\'s', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'home-chime-store-'));
+  const store = await createStore(join(directory, 'home-chime.sqlite'));
+  try {
+    const [first, second] = ['First', 'Second'].map((name) => store.addFamily({ name, color: '#4f7cac' }));
+    for (const [member, title] of [[first, 'Piano'], [first, 'Soccer'], [second, 'Chess']]) store.addEvent({ familyMemberId: member.id, title, startsAt: '2026-10-25T20:30:00.000Z' });
+    assert.deepEqual(store.deleteFamily(first.id), { deletedEvents: 2 });
+    assert.deepEqual(store.listFamily().map(({ name }) => name), ['Second']);
+    assert.deepEqual(store.listEvents().map(({ title }) => title), ['Chess']);
+    assert.equal(store.deleteFamily(first.id), undefined);
+  } finally {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
