@@ -14,7 +14,7 @@ Open `http://localhost:4173`. Set `PORT` if the Pi needs a different local port.
 
 ## Admin at home
 
-Set `HOME_CHIME_ADMIN_PASSWORD` before starting. Then open `http://<pi-address>:4173/admin` from a device on the home network. The admin console stores family members, calendar events, locations, weekly recurrence, and reminder lead times in `data/home-chime.sqlite`.
+Set `HOME_CHIME_ADMIN_PASSWORD` before starting. Then open `http://<pi-address>:4173/admin` from a device on the home network. The admin console stores family members, calendar events, locations, weekly recurrence, and reminder lead times in `data/home-chime.sqlite`. Upcoming events come first, in the order they happen; finished ones are folded under "Past events". Leave the location empty for an event at home. Settings save as soon as you change them.
 
 ## Weather and reminders
 
@@ -46,7 +46,7 @@ Add a time or weather to the address to preview it, for example `http://localhos
 
 If `OPENAI_API_KEY` is present, Home Chime requests one low-quality WebP image from the OpenAI Images API at the local sunrise and sunset times supplied by Open-Meteo. Each picture is a close-up, such as dewy leaves or paper lanterns, that suits the season, the weather, and day or night. The text model in `OPENAI_MODEL` (default `gpt-6-luna`) invents each subject from the season, weather, holiday, and recent subjects; it never receives the schedule, names, or location. If it is unavailable, a built-in list is used. Recent subjects are not repeated, and about one picture in four hides a small surprise. The style is a clean illustration with a slight cartoon charm. The prompt keeps the subject in the corners and also reflects major U.S. and Chinese holidays and any birthday saved in Admin. Before showing a picture, the dashboard measures its brightness and dims it as needed so white text stays readable. It keeps the image at `data/dashboard-background.webp` and reuses it until the next sunrise or sunset. The API key never reaches the browser.
 
-In Admin, add a birthday as `MM-DD` for each family member. The year is intentionally not stored; birthdays only influence the celebratory dashboard atmosphere.
+In Admin, choose a birthday for each family member. The year is intentionally not stored; birthdays only influence the celebratory dashboard atmosphere.
 
 Optional settings:
 
